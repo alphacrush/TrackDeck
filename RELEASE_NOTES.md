@@ -24,6 +24,9 @@ First public release of **TrackDeck** — turn your Windows Precision Touchpad a
 3. Press **`Ctrl+Shift+L`** (or Double Right-Click) to lock the trackpad and play! Press **`Esc`** anytime to unlock.
 4. Click **Phone** in the top bar and scan the QR code to connect your phone over Wi-Fi *(allow `TrackDeck.Engine.exe` through Windows Defender Firewall on Private networks if prompted)*.
 
+> **Windows SmartScreen Note:** Because `TrackDeck-Setup.exe` is an indie unsigned installer, Windows may show **"Windows protected your PC / Unknown publisher"**. Click **More info → Run anyway**.  
+> **SHA-256 (`TrackDeck-Setup.exe`):** `C13C50A8E56ABD9B8822CB7EBF075BC3BD69A30B3F2A18D33ADC7E089F710A3C`
+
 ---
 
 **Developed by Saril Chauhan** • All Rights Reserved

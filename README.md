@@ -47,6 +47,9 @@
 4. Open **VirtualDJ** and verify **`TRACKDECK`** appears under **Settings → Controllers**.
 5. Press **`Ctrl+Shift+L`** (or **Double Right-Click**) to lock the trackpad and start DJing. Press **`Esc`** anytime to immediately release the cursor lock.
 
+> **Windows SmartScreen Note:** Because TrackDeck is an indie unsigned release, Windows may show **"Windows protected your PC / Unknown publisher"** when running `TrackDeck-Setup.exe`. Click **More info → Run anyway**.  
+> **SHA-256 (`TrackDeck-Setup.exe` v1.0.0):** `C13C50A8E56ABD9B8822CB7EBF075BC3BD69A30B3F2A18D33ADC7E089F710A3C`
+
 ---
 
 ## Wireless Phone Remote Setup
