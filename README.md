@@ -10,7 +10,7 @@
 [![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
 [![React + Tailwind](https://img.shields.io/badge/React%20%2B%20Tailwind-Vite-22D3EE?style=for-the-badge&logo=react&logoColor=black)](https://react.dev/)
 [![2-Way MIDI](https://img.shields.io/badge/MIDI-2--Way%20Sync-A78BFA?style=for-the-badge&logo=midi&logoColor=white)](#midi-map-reference)
-[![MIT License](https://img.shields.io/badge/License-MIT-34D399?style=for-the-badge)](LICENSE)
+[![All Rights Reserved](https://img.shields.io/badge/License-All%20Rights%20Reserved-F43F5E?style=for-the-badge)](LICENSE)
 [![Latest Release](https://img.shields.io/github/v/release/alphacrush/TrackDeck?style=for-the-badge&label=Latest%20Release)](https://github.com/alphacrush/TrackDeck/releases/latest)
 
 </div>
@@ -100,6 +100,6 @@ All inputs operate on **MIDI Channel 1** (`channel="0"` in VirtualDJ XML). Feedb
 
 <div align="center">
 
-Developed by **Saril Chauhan** • [MIT License](LICENSE)
+Developed by **Saril Chauhan** • [All Rights Reserved](LICENSE)
 
 </div>

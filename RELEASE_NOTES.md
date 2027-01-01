@@ -26,4 +26,4 @@ First public release of **TrackDeck** — turn your Windows Precision Touchpad a
 
 ---
 
-**Developed by Saril Chauhan** • MIT License
+**Developed by Saril Chauhan** • All Rights Reserved
