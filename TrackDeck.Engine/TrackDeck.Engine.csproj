@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>false</UseWindowsForms>
+    <PlatformTarget>x64</PlatformTarget>
+    <AssemblyName>TrackDeck.Engine</AssemblyName>
+    <RootNamespace>TrackDeck.Engine</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\trackdeck.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\trackdeck.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+    <PackageReference Include="NAudio" Version="2.2.1" />
+  </ItemGroup>
+
+  <!-- Copy VirtualDJ XML definitions beside the executable so "Install VDJ Mapping" works anywhere -->
+  <ItemGroup Condition="Exists('..\VirtualDJ\TrackDeck_Device.xml')">
+    <Content Include="..\VirtualDJ\*.xml">
+      <Link>VirtualDJ\%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <!-- In Release builds, prefer TrackDeck.Engine/wwwroot (populated by build.ps1), falling back to TrackDeck.UI/dist -->
+  <ItemGroup Condition="'$(Configuration)' == 'Release' And Exists('wwwroot\index.html')">
+    <Content Include="wwwroot\**\*">
+      <Link>wwwroot\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(Configuration)' == 'Release' And !Exists('wwwroot\index.html') And Exists('..\TrackDeck.UI\dist\index.html')">
+    <Content Include="..\TrackDeck.UI\dist\**\*">
+      <Link>wwwroot\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+</Project>

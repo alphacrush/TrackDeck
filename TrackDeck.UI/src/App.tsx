@@ -1,0 +1,459 @@
+import { AlertCircle, CheckCircle2, ChevronDown, ChevronUp, Maximize2, Send, Sun, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { GlassdeckController } from './components/GlassdeckController';
+import { MidiDock } from './components/MidiDock';
+import { PhoneConnectModal } from './components/PhoneConnectModal';
+import { TopStatusBar, type SurfaceMode } from './components/TopStatusBar';
+import { TouchpadVisualizer } from './components/TouchpadVisualizer';
+import {
+  BUILT_IN_PRESETS,
+  loadActivePresetId,
+  loadCustomPresets,
+  saveActivePresetId,
+  saveCustomPresets,
+} from './config/presets';
+import { useTrackDeckBridge } from './hooks/useTrackDeckBridge';
+import type { MixingPreset, SensitivitySettings } from './types/trackdeck';
+
+export function App() {
+  const [surfaceMode, setSurfaceMode] = useState<SurfaceMode>('deck');
+  const [phoneModalOpen, setPhoneModalOpen] = useState(false);
+  const [phoneBarHidden, setPhoneBarHidden] = useState(false);
+  const [wakeLockActive, setWakeLockActive] = useState(false);
+  const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
+
+  const [customPresets, setCustomPresets] = useState<MixingPreset[]>(() =>
+    loadCustomPresets()
+  );
+  const presets = useMemo(
+    () => [...BUILT_IN_PRESETS, ...customPresets],
+    [customPresets]
+  );
+
+  const [activePresetId, setActivePresetId] = useState<string>(() => {
+    const savedId = loadActivePresetId();
+    const all = [...BUILT_IN_PRESETS, ...loadCustomPresets()];
+    return all.some((p) => p.id === savedId) ? savedId : 'club-mix';
+  });
+
+  const [sensitivity, setSensitivity] = useState<SensitivitySettings>(() => {
+    const all = [...BUILT_IN_PRESETS, ...loadCustomPresets()];
+    const matched = all.find((p) => p.id === loadActivePresetId()) ?? BUILT_IN_PRESETS[0];
+    // Enable Safe Touch (2× Tap) by default on laptop trackpad, keep instant direct touch on phone
+    const isPhone =
+      !window.chrome?.webview &&
+      (new URLSearchParams(window.location.search).get('mode') === 'phone' ||
+        /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
+    let savedFreeSpin = true;
+    try {
+      const raw = localStorage.getItem('trackdeck.freeSpin');
+      if (raw === '0' || raw === 'false') savedFreeSpin = false;
+    } catch {
+      // Ignore storage errors
+    }
+    return {
+      jogSpeed: matched.jogSpeed,
+      knobSensitivity: matched.knobSensitivity,
+      crossfaderCurve: matched.crossfaderCurve,
+      safeTouch: !isPhone,
+      freeSpin: savedFreeSpin,
+    };
+  });
+
+  const sensitivityRef = useRef<SensitivitySettings>(sensitivity);
+
+  const handleChangeSensitivity = (next: SensitivitySettings) => {
+    sensitivityRef.current = next;
+    setSensitivity(next);
+    if (typeof next.freeSpin === 'boolean') {
+      try {
+        localStorage.setItem('trackdeck.freeSpin', next.freeSpin ? '1' : '0');
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    setActivePresetId('custom');
+    saveActivePresetId('custom');
+  };
+
+  const handleToggleFreeSpin = () => {
+    const nextVal = !sensitivity.freeSpin;
+    const next: SensitivitySettings = { ...sensitivity, freeSpin: nextVal };
+    sensitivityRef.current = next;
+    setSensitivity(next);
+    try {
+      localStorage.setItem('trackdeck.freeSpin', nextVal ? '1' : '0');
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const handleSelectPreset = (preset: MixingPreset) => {
+    const next: SensitivitySettings = {
+      jogSpeed: preset.jogSpeed,
+      knobSensitivity: preset.knobSensitivity,
+      crossfaderCurve: preset.crossfaderCurve,
+      safeTouch: sensitivity.safeTouch,
+      freeSpin: sensitivity.freeSpin,
+    };
+    sensitivityRef.current = next;
+    setSensitivity(next);
+    setActivePresetId(preset.id);
+    saveActivePresetId(preset.id);
+  };
+
+  const handleSavePreset = (name: string) => {
+    const id = `custom-${Date.now()}`;
+    const created: MixingPreset = {
+      id,
+      name,
+      jogSpeed: sensitivity.jogSpeed,
+      knobSensitivity: sensitivity.knobSensitivity,
+      crossfaderCurve: sensitivity.crossfaderCurve,
+      builtIn: false,
+    };
+    const nextList = [...customPresets, created];
+    setCustomPresets(nextList);
+    saveCustomPresets(nextList);
+    setActivePresetId(id);
+    saveActivePresetId(id);
+  };
+
+  const handleDeletePreset = (id: string) => {
+    const nextList = customPresets.filter((p) => p.id !== id);
+    setCustomPresets(nextList);
+    saveCustomPresets(nextList);
+    if (activePresetId === id) {
+      handleSelectPreset(BUILT_IN_PRESETS[0]);
+    }
+  };
+
+  const {
+    isHosted,
+    isPhoneMode,
+    wsConnected,
+    status,
+    activeFingers,
+    contactsRef,
+    isLockedRef,
+    feedbackRef,
+    subscribeTouch,
+    lastMidi,
+    lastMidiIn,
+    lastLog,
+    toast,
+    dismissToast,
+    toggleLock,
+    setDoubleClickToggle,
+    setHudOverlay,
+    setTopmost,
+    setOpacity,
+    rescanMidi,
+    installVdjMapping,
+    sendTestMidi,
+    sendNoteOn,
+    sendNoteOff,
+    sendCC,
+  } = useTrackDeckBridge();
+
+  // Keep Android phone screen awake while DJing
+  const toggleWakeLock = async () => {
+    const nav = navigator as Navigator & {
+      wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
+    };
+    if (wakeLockRef.current) {
+      await wakeLockRef.current.release();
+      wakeLockRef.current = null;
+      setWakeLockActive(false);
+      return;
+    }
+    if (!nav.wakeLock) return;
+    try {
+      wakeLockRef.current = await nav.wakeLock.request('screen');
+      setWakeLockActive(true);
+    } catch {
+      setWakeLockActive(false);
+    }
+  };
+
+  const toggleFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // Ignore fullscreen denial
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      wakeLockRef.current?.release().catch(() => {});
+    };
+  }, []);
+
+  // Full-screen Android Phone / Tablet Controller Layout
+  if (isPhoneMode) {
+    return (
+      <main
+        className="touch-surface relative flex h-[100dvh] w-screen flex-col gap-1 overflow-hidden bg-black"
+        style={{
+          paddingTop: 'max(6px, env(safe-area-inset-top))',
+          paddingBottom: 'max(6px, env(safe-area-inset-bottom))',
+          paddingLeft: 'max(10px, env(safe-area-inset-left))',
+          paddingRight: 'max(10px, env(safe-area-inset-right))',
+        }}
+      >
+        {phoneBarHidden ? (
+          <button
+            type="button"
+            onClick={() => setPhoneBarHidden(false)}
+            aria-label="Show status bar"
+            title="Show status bar"
+            className="absolute left-1/2 top-0.5 z-40 flex h-5 w-11 -translate-x-1/2 items-center justify-center rounded-b-lg border border-t-0 border-white/15 bg-black/75 text-zinc-400 backdrop-blur-md transition hover:text-white active:scale-95"
+          >
+            <ChevronDown className="h-3.5 w-3.5" />
+          </button>
+        ) : (
+          <header className="flex h-8 shrink-0 items-center justify-between border-b border-white/[0.06] px-1">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex items-center gap-1.5">
+                <img
+                  src="/icon-64.png"
+                  alt="TrackDeck"
+                  className="h-[18px] w-[18px] rounded-md border border-white/10 object-cover"
+                />
+                <span className="text-[12px] font-semibold tracking-tight text-white">
+                  TrackDeck
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2.5 text-[10px] font-medium">
+                <span className="flex items-center gap-1">
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      wsConnected
+                        ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]'
+                        : 'bg-rose-500'
+                    }`}
+                  />
+                  <span className={wsConnected ? 'text-emerald-300' : 'text-rose-400'}>
+                    {wsConnected ? 'Live' : 'Offline'}
+                  </span>
+                </span>
+                <span className="flex items-center gap-1">
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      status.midiConnected
+                        ? 'bg-cyan-400 shadow-[0_0_6px_rgba(34,211,238,0.85)]'
+                        : 'bg-zinc-600'
+                    }`}
+                  />
+                  <span className={status.midiConnected ? 'text-cyan-300/90' : 'text-zinc-500'}>
+                    {status.midiConnected ? 'MIDI' : 'No MIDI'}
+                  </span>
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={handleToggleFreeSpin}
+                className={`rounded-md px-2 py-1 text-[10px] font-medium transition ${
+                  sensitivity.freeSpin
+                    ? 'bg-cyan-500/15 text-cyan-200'
+                    : 'text-zinc-400 hover:bg-white/[0.06] hover:text-white'
+                }`}
+                title="Toggle jog wheel Free Spin inertia"
+              >
+                {sensitivity.freeSpin ? 'Spin On' : 'Spin Off'}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  handleChangeSensitivity({
+                    ...sensitivity,
+                    safeTouch: !sensitivity.safeTouch,
+                  })
+                }
+                className={`rounded-md px-2 py-1 text-[10px] font-medium transition ${
+                  sensitivity.safeTouch
+                    ? 'bg-amber-500/15 text-amber-200'
+                    : 'text-zinc-400 hover:bg-white/[0.06] hover:text-white'
+                }`}
+                title="Require double-tap on controls"
+              >
+                {sensitivity.safeTouch ? 'Safe 2×' : 'Direct'}
+              </button>
+              <button
+                type="button"
+                onClick={sendTestMidi}
+                className="flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-medium text-zinc-300 transition hover:bg-white/[0.06] hover:text-cyan-200"
+              >
+                <Send className="h-3 w-3" />
+                <span>Test</span>
+              </button>
+              <button
+                type="button"
+                onClick={toggleWakeLock}
+                className={`rounded-md p-1 transition ${
+                  wakeLockActive
+                    ? 'bg-amber-500/15 text-amber-200'
+                    : 'text-zinc-400 hover:bg-white/[0.06] hover:text-white'
+                }`}
+                aria-label="Keep screen awake"
+              >
+                <Sun className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                className="rounded-md p-1 text-zinc-400 transition hover:bg-white/[0.06] hover:text-white"
+                aria-label="Toggle fullscreen"
+              >
+                <Maximize2 className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setPhoneBarHidden(true)}
+                className="rounded-md p-1 text-zinc-400 transition hover:bg-white/[0.06] hover:text-white"
+                aria-label="Hide status bar"
+                title="Hide status bar"
+              >
+                <ChevronUp className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </header>
+        )}
+
+        <GlassdeckController
+          contactsRef={contactsRef}
+          isLockedRef={isLockedRef}
+          feedbackRef={feedbackRef}
+          subscribeTouch={subscribeTouch}
+          sensitivityRef={sensitivityRef}
+          isLocked={false}
+          isHosted={false}
+          isPhoneMode
+          sendNoteOn={sendNoteOn}
+          sendNoteOff={sendNoteOff}
+          sendCC={sendCC}
+        />
+      </main>
+    );
+  }
+
+  return (
+    <main className="relative flex h-full w-full flex-col gap-2 overflow-hidden bg-black px-3 pb-1.5 pt-2">
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none fixed inset-0 transition-opacity duration-500 ${
+          status.isLocked ? 'opacity-100' : 'opacity-65'
+        }`}
+        style={{
+          background: status.isLocked
+            ? 'radial-gradient(60% 45% at 50% 45%, rgba(245, 158, 11, 0.08) 0%, rgba(0, 0, 0, 0) 70%)'
+            : 'radial-gradient(55% 40% at 50% 45%, rgba(34, 211, 238, 0.05) 0%, rgba(0, 0, 0, 0) 72%)',
+        }}
+      />
+      <div className="relative z-10 flex h-full min-h-0 flex-col gap-2">
+        <TopStatusBar
+          status={status}
+          activeFingers={activeFingers}
+          isHosted={isHosted}
+          surfaceMode={surfaceMode}
+          sensitivity={sensitivity}
+          presets={presets}
+          activePresetId={activePresetId}
+          onSelectPreset={handleSelectPreset}
+          onSavePreset={handleSavePreset}
+          onDeletePreset={handleDeletePreset}
+          onChangeSensitivity={handleChangeSensitivity}
+          onToggleFreeSpin={handleToggleFreeSpin}
+          onChangeSurfaceMode={setSurfaceMode}
+          onToggleLock={toggleLock}
+          onToggleDoubleClickLock={() => setDoubleClickToggle(!status.doubleClickToggle)}
+          onToggleHudOverlay={() => setHudOverlay(!status.hudOverlay)}
+          onOpenPhoneModal={() => setPhoneModalOpen(true)}
+          onToggleTopmost={() => setTopmost(!status.isTopmost)}
+          onChangeOpacity={setOpacity}
+          onRescanMidi={rescanMidi}
+          onInstallVdjMapping={installVdjMapping}
+          onSendTestMidi={sendTestMidi}
+        />
+
+        {surfaceMode === 'deck' ? (
+          <GlassdeckController
+            contactsRef={contactsRef}
+            isLockedRef={isLockedRef}
+            feedbackRef={feedbackRef}
+            subscribeTouch={subscribeTouch}
+            sensitivityRef={sensitivityRef}
+            isLocked={status.isLocked}
+            isHosted={isHosted}
+            sendNoteOn={sendNoteOn}
+            sendNoteOff={sendNoteOff}
+            sendCC={sendCC}
+          />
+        ) : (
+          <TouchpadVisualizer
+            contactsRef={contactsRef}
+            subscribeTouch={subscribeTouch}
+            isLocked={status.isLocked}
+            isHosted={isHosted}
+            touchpadName={status.touchpadName}
+          />
+        )}
+
+        <MidiDock
+          status={status}
+          lastMidi={lastMidi}
+          lastMidiIn={lastMidiIn}
+          lastLog={lastLog}
+          onSendTestMidi={sendTestMidi}
+        />
+      </div>
+
+      {phoneModalOpen && (
+        <PhoneConnectModal
+          urls={status.phoneUrls}
+          connectedCount={status.phoneConnectedCount}
+          serverRunning={status.phoneServerRunning}
+          onClose={() => setPhoneModalOpen(false)}
+        />
+      )}
+
+      {toast && (
+        <div
+          key={toast.id}
+          role="status"
+          className={`fixed bottom-20 right-6 z-50 flex max-w-md items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs shadow-2xl backdrop-blur-xl ${
+            toast.ok
+              ? 'border-emerald-400/35 bg-emerald-950/80 text-emerald-100'
+              : 'border-rose-400/35 bg-rose-950/80 text-rose-100'
+          }`}
+        >
+          {toast.ok ? (
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+          ) : (
+            <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
+          )}
+          <span className="leading-snug">{toast.message}</span>
+          <button
+            type="button"
+            onClick={dismissToast}
+            className="ml-1 rounded p-0.5 text-white/60 transition hover:bg-white/10 hover:text-white"
+            aria-label="Dismiss notification"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+    </main>
+  );
+}
+
+export default App;

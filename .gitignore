@@ -1,0 +1,35 @@
+# .NET / Visual Studio
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.cache
+*.pdb
+
+# Node / Vite
+node_modules/
+dist/
+dist-ssr/
+*.log
+npm-debug.log*
+
+# Compiled binaries, installers & generated assets
+Release/
+Installer/Output/
+Installer/Prereqs/
+*.exe
+*.zip
+TrackDeck.Engine/wwwroot/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Always keep documentation images tracked
+!docs/
+!docs/images/
+!docs/images/*.png

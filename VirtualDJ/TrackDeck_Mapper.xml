@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mapper device="TRACKDECK" author="TrackDeck" description="TrackDeck 2-Deck Touchpad Mapping (Two-Way + Performance Pads)" version="800" date="2027-01-01">
+
+  <!-- Deck 1 Controls -->
+  <map value="JOG_TOUCH_1"  action="deck 1 touchwheel_touch" />
+  <map value="JOG_1"        action="deck 1 jog" />
+  <map value="PITCH_1"      action="deck 1 pitch" />
+  <map value="PLAY_PAUSE_1" action="deck 1 play_pause" />
+  <map value="CUE_1"        action="deck 1 cue_button" />
+  <map value="SYNC_1"       action="deck 1 sync" />
+
+  <!-- Deck 1 Performance Pads (Hot Cues: tap trigger/set, hold 650ms or Shift+tap to clear) -->
+  <map value="HOTCUE_1_1"   action="holding 650ms ? deck 1 delete_cue 1 : deck 1 hot_cue 1" />
+  <map value="HOTCUE_1_2"   action="holding 650ms ? deck 1 delete_cue 2 : deck 1 hot_cue 2" />
+  <map value="HOTCUE_1_3"   action="holding 650ms ? deck 1 delete_cue 3 : deck 1 hot_cue 3" />
+  <map value="HOTCUE_1_4"   action="holding 650ms ? deck 1 delete_cue 4 : deck 1 hot_cue 4" />
+
+  <map value="LOOP_1_HALF"  action="deck 1 loop 0.5" />
+  <map value="LOOP_1_1"     action="deck 1 loop 1" />
+  <map value="LOOP_1_4"     action="deck 1 loop 4" />
+  <map value="LOOP_1_8"     action="deck 1 loop 8" />
+
+  <map value="STEM_1_VOCAL" action="deck 1 stem_pad 'Vocal'" />
+  <map value="STEM_1_DRUMS" action="deck 1 stem_pad 'Rhythm'" />
+  <map value="STEM_1_INST"  action="deck 1 stem_pad 'Instru'" />
+  <map value="STEM_1_BASS"  action="deck 1 stem_pad 'Bass'" />
+
+  <!-- Deck 2 Controls -->
+  <map value="JOG_TOUCH_2"  action="deck 2 touchwheel_touch" />
+  <map value="JOG_2"        action="deck 2 jog" />
+  <map value="PITCH_2"      action="deck 2 pitch" />
+  <map value="PLAY_PAUSE_2" action="deck 2 play_pause" />
+  <map value="CUE_2"        action="deck 2 cue_button" />
+  <map value="SYNC_2"       action="deck 2 sync" />
+
+  <!-- Deck 2 Performance Pads -->
+  <map value="HOTCUE_2_1"   action="holding 650ms ? deck 2 delete_cue 1 : deck 2 hot_cue 1" />
+  <map value="HOTCUE_2_2"   action="holding 650ms ? deck 2 delete_cue 2 : deck 2 hot_cue 2" />
+  <map value="HOTCUE_2_3"   action="holding 650ms ? deck 2 delete_cue 3 : deck 2 hot_cue 3" />
+  <map value="HOTCUE_2_4"   action="holding 650ms ? deck 2 delete_cue 4 : deck 2 hot_cue 4" />
+
+  <map value="LOOP_2_HALF"  action="deck 2 loop 0.5" />
+  <map value="LOOP_2_1"     action="deck 2 loop 1" />
+  <map value="LOOP_2_4"     action="deck 2 loop 4" />
+  <map value="LOOP_2_8"     action="deck 2 loop 8" />
+
+  <map value="STEM_2_VOCAL" action="deck 2 stem_pad 'Vocal'" />
+  <map value="STEM_2_DRUMS" action="deck 2 stem_pad 'Rhythm'" />
+  <map value="STEM_2_INST"  action="deck 2 stem_pad 'Instru'" />
+  <map value="STEM_2_BASS"  action="deck 2 stem_pad 'Bass'" />
+
+  <!-- Center Mixer: Deck 1 -->
+  <map value="GAIN_1"       action="deck 1 gain" />
+  <map value="EQ_HIGH_1"    action="deck 1 eq_high" />
+  <map value="EQ_MID_1"     action="deck 1 eq_mid" />
+  <map value="EQ_LOW_1"     action="deck 1 eq_low" />
+  <map value="FILTER_1"     action="deck 1 filter" />
+  <map value="VOLUME_1"     action="deck 1 volume" />
+
+  <!-- Center Mixer: Deck 2 -->
+  <map value="GAIN_2"       action="deck 2 gain" />
+  <map value="EQ_HIGH_2"    action="deck 2 eq_high" />
+  <map value="EQ_MID_2"     action="deck 2 eq_mid" />
+  <map value="EQ_LOW_2"     action="deck 2 eq_low" />
+  <map value="FILTER_2"     action="deck 2 filter" />
+  <map value="VOLUME_2"     action="deck 2 volume" />
+
+  <!-- Center Mixer: EQ Mode Switch & Stems Knobs -->
+  <map value="EQ_MODE_FREQ"       action="setting 'eqMode' 'Frequency'" />
+  <map value="EQ_MODE_STEMS"      action="setting 'eqMode' 'Stems'" />
+
+  <map value="STEM_KNOB_1_INSTRU" action="deck 1 stem 'Instru'" />
+  <map value="STEM_KNOB_1_HIHAT"  action="deck 1 stem 'HiHat'" />
+  <map value="STEM_KNOB_1_VOCAL"  action="deck 1 stem 'Vocal'" />
+  <map value="STEM_KNOB_1_KICK"   action="deck 1 stem 'Kick'" />
+  <map value="STEM_KNOB_1_BASS"   action="deck 1 stem 'Bass'" />
+
+  <map value="STEM_KNOB_2_INSTRU" action="deck 2 stem 'Instru'" />
+  <map value="STEM_KNOB_2_HIHAT"  action="deck 2 stem 'HiHat'" />
+  <map value="STEM_KNOB_2_VOCAL"  action="deck 2 stem 'Vocal'" />
+  <map value="STEM_KNOB_2_KICK"   action="deck 2 stem 'Kick'" />
+  <map value="STEM_KNOB_2_BASS"   action="deck 2 stem 'Bass'" />
+
+  <!-- Crossfader -->
+  <map value="CROSSFADER"   action="crossfader" />
+
+  <!-- Two-Way Feedback: Transport State (echo-free <bar> CCs 51-56) -->
+  <map value="FB_PLAY_1"    action="deck 1 play" />
+  <map value="FB_CUE_1"     action="deck 1 cue_button" />
+  <map value="FB_SYNC_1"    action="deck 1 sync" />
+
+  <map value="FB_PLAY_2"    action="deck 2 play" />
+  <map value="FB_CUE_2"     action="deck 2 cue_button" />
+  <map value="FB_SYNC_2"    action="deck 2 sync" />
+
+  <!-- Two-Way Feedback: Deck 1 Performance Pads (echo-free <bar> CCs 12-19 & 72-75) -->
+  <map value="FB_HOTCUE_1_1"   action="deck 1 has_cue 1" />
+  <map value="FB_HOTCUE_1_2"   action="deck 1 has_cue 2" />
+  <map value="FB_HOTCUE_1_3"   action="deck 1 has_cue 3" />
+  <map value="FB_HOTCUE_1_4"   action="deck 1 has_cue 4" />
+
+  <map value="FB_LOOP_1_HALF"  action="deck 1 loop 0.5" />
+  <map value="FB_LOOP_1_1"     action="deck 1 loop 1" />
+  <map value="FB_LOOP_1_4"     action="deck 1 loop 4" />
+  <map value="FB_LOOP_1_8"     action="deck 1 loop 8" />
+
+  <map value="FB_STEM_PAD_1_VOCAL" action="deck 1 mute_stem 'Vocal'" />
+  <map value="FB_STEM_PAD_1_DRUMS" action="deck 1 mute_stem 'Rhythm'" />
+  <map value="FB_STEM_PAD_1_INST"  action="deck 1 mute_stem 'Instru'" />
+  <map value="FB_STEM_PAD_1_BASS"  action="deck 1 mute_stem 'Bass'" />
+
+  <!-- Two-Way Feedback: Deck 2 Performance Pads (echo-free <bar> CCs 22-29 & 76-79) -->
+  <map value="FB_HOTCUE_2_1"   action="deck 2 has_cue 1" />
+  <map value="FB_HOTCUE_2_2"   action="deck 2 has_cue 2" />
+  <map value="FB_HOTCUE_2_3"   action="deck 2 has_cue 3" />
+  <map value="FB_HOTCUE_2_4"   action="deck 2 has_cue 4" />
+
+  <map value="FB_LOOP_2_HALF"  action="deck 2 loop 0.5" />
+  <map value="FB_LOOP_2_1"     action="deck 2 loop 1" />
+  <map value="FB_LOOP_2_4"     action="deck 2 loop 4" />
+  <map value="FB_LOOP_2_8"     action="deck 2 loop 8" />
+
+  <map value="FB_STEM_PAD_2_VOCAL" action="deck 2 mute_stem 'Vocal'" />
+  <map value="FB_STEM_PAD_2_DRUMS" action="deck 2 mute_stem 'Rhythm'" />
+  <map value="FB_STEM_PAD_2_INST"  action="deck 2 mute_stem 'Instru'" />
+  <map value="FB_STEM_PAD_2_BASS"  action="deck 2 mute_stem 'Bass'" />
+
+  <!-- Two-Way Feedback: Platter Rotation, Normalized BPM (0..200 BPM => 0.0..1.0 => CC 0..127), & Pure Isolated Stems -->
+  <map value="ROTATION_1"      action="deck 1 get_rotation" />
+  <map value="ROTATION_2"      action="deck 2 get_rotation" />
+  <map value="BPM_1"           action="deck 1 get_bpm &amp; param_multiply 0.005" />
+  <map value="BPM_2"           action="deck 2 get_bpm &amp; param_multiply 0.005" />
+  <map value="FB_LVL_1_KICK"   action="deck 1 get_level 'Kick'" />
+  <map value="FB_LVL_1_HIHAT"  action="deck 1 get_level 'HiHat'" />
+  <map value="FB_LVL_1_INSTRU" action="deck 1 get_level 'Instru'" />
+  <map value="FB_LVL_1_BASS"   action="deck 1 get_level 'Bass'" />
+  <map value="FB_LVL_2_KICK"   action="deck 2 get_level 'Kick'" />
+  <map value="FB_LVL_2_HIHAT"  action="deck 2 get_level 'HiHat'" />
+  <map value="FB_LVL_2_INSTRU" action="deck 2 get_level 'Instru'" />
+  <map value="FB_LVL_2_BASS"   action="deck 2 get_level 'Bass'" />
+
+  <!-- Two-Way Feedback: Complete Mixer & Tempo Position Sync (CC 80-92) -->
+  <map value="FB_PITCH_1"    action="deck 1 pitch" />
+  <map value="FB_EQ_HIGH_1"  action="deck 1 eq_high" />
+  <map value="FB_EQ_MID_1"   action="deck 1 eq_mid" />
+  <map value="FB_EQ_LOW_1"   action="deck 1 eq_low" />
+  <map value="FB_FILTER_1"   action="deck 1 filter" />
+  <map value="FB_VOLUME_1"   action="deck 1 volume" />
+
+  <map value="FB_PITCH_2"    action="deck 2 pitch" />
+  <map value="FB_EQ_HIGH_2"  action="deck 2 eq_high" />
+  <map value="FB_EQ_MID_2"   action="deck 2 eq_mid" />
+  <map value="FB_EQ_LOW_2"   action="deck 2 eq_low" />
+  <map value="FB_FILTER_2"   action="deck 2 filter" />
+  <map value="FB_VOLUME_2"   action="deck 2 volume" />
+
+  <map value="FB_CROSSFADER" action="crossfader" />
+  <map value="FB_LOADED_1"   action="deck 1 loaded" />
+  <map value="FB_LOADED_2"   action="deck 2 loaded" />
+
+  <!-- Two-Way Feedback: Mixer EQ Mode & Gain / Stems Knobs -->
+  <map value="FB_EQ_MODE_FREQ"  action="setting 'eqMode' 'Frequency'" />
+  <map value="FB_EQ_MODE_STEMS" action="setting 'eqMode' 'Stems'" />
+  <map value="FB_GAIN_1"        action="deck 1 gain" />
+  <map value="FB_GAIN_2"        action="deck 2 gain" />
+
+  <map value="FB_STEM_1_INSTRU" action="deck 1 stem 'Instru'" />
+  <map value="FB_STEM_1_HIHAT"  action="deck 1 stem 'HiHat'" />
+  <map value="FB_STEM_1_VOCAL"  action="deck 1 stem 'Vocal'" />
+  <map value="FB_STEM_1_KICK"   action="deck 1 stem 'Kick'" />
+  <map value="FB_STEM_1_BASS"   action="deck 1 stem 'Bass'" />
+
+  <map value="FB_STEM_2_INSTRU" action="deck 2 stem 'Instru'" />
+  <map value="FB_STEM_2_HIHAT"  action="deck 2 stem 'HiHat'" />
+  <map value="FB_STEM_2_VOCAL"  action="deck 2 stem 'Vocal'" />
+  <map value="FB_STEM_2_KICK"   action="deck 2 stem 'Kick'" />
+  <map value="FB_STEM_2_BASS"   action="deck 2 stem 'Bass'" />
+
+  <!-- Live Per-Deck Metadata Sync (Deck 1 & Deck 2 exact title/artist/base BPM saved ONLY on track change) -->
+  <map value="ONINIT" action="repeat_start 'td_deck_sync' 400ms &amp; (var_equal '@$td_d1' `deck 1 get_title` ? nothing : set '@$td_d1' `deck 1 get_title` &amp; set '@$td_a1' `deck 1 get_artist` &amp; set '@$td_b1' `deck 1 get_bpm absolute` &amp; set '@$td_dirty' 1) &amp; (var_equal '@$td_d2' `deck 2 get_title` ? nothing : set '@$td_d2' `deck 2 get_title` &amp; set '@$td_a2' `deck 2 get_artist` &amp; set '@$td_b2' `deck 2 get_bpm absolute` &amp; set '@$td_dirty' 1) &amp; (var_equal '@$td_dirty' 1 ? set '@$td_dirty' 0 &amp; save_config : nothing)" />
+
+</mapper>
