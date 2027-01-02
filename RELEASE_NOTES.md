@@ -12,7 +12,6 @@ Major update introducing **Live 3-Band HD Waveforms** synced across **Laptop & P
 - **Precision Touchpad Gestures** — **2-finger swipe Left/Right** switches between **Controller** and **Waveforms**; **1-finger top/bottom half** scrubs Deck 1 / Deck 2; **2-finger pinch/spread** zooms both waves smoothly (hidden deck pauses input to avoid accidental presses).
 - **Auto-Switching Waveforms HUD & `0%–100%` Opacity** — Floating click-through HUD switches automatically between **Controller** and **Waveforms** guides, shows instantly when **HUD** (`Ctrl+Shift+H`) is enabled, and adds a live **`HUD Opacity (0%–100%)`** slider inside Settings.
 - **Instant VirtualDJ Close Detection & Smooth Sync** — Clears Deck 1/2 info, BPM, waveforms, and LEDs within `300ms` when VirtualDJ closes, removes coarse-step backwards jitter, and corrects the `CC 118/119` half-step rounding offset.
-- **Waveform-Driven Jog Wheel Glow** — Concentric platter glow rings now read directly from the `10,000`-bucket real 3-band waveform (`low` → crisp white Kick ring, `high` → inner Hi-Hat/transient ring, `mid` → outer Cyan/Violet bezel) for zero MIDI lag and exact beat precision, automatically falling back to MIDI stem meters on streaming tracks.
 - **Updated Quick Start Guide** — Added **Section 5: Live 3-Band HD Waveforms & Gestures** plus **`HUD Opacity`** and **`Ctrl+Shift+H`** instructions inside the built-in `?` guide.
 
 ## Install & Run
@@ -21,7 +20,7 @@ Major update introducing **Live 3-Band HD Waveforms** synced across **Laptop & P
 3. Press **`Ctrl+Shift+L`** to lock the trackpad, **`2-finger swipe left`** for **Waveforms**, **`Ctrl+Shift+H`** to toggle the **HUD**, and **`Esc`** anytime to unlock.
 
 > **Windows SmartScreen Note:** Because `TrackDeck-Setup.exe` is an indie unsigned installer, Windows may show **"Windows protected your PC / Unknown publisher"**. Click **More info → Run anyway**.  
-> **SHA-256 (`TrackDeck-Setup.exe`):** `744C9FD7060D91CF91AEDAE3A4DC499424B50131DF898C00306680A545A3A8B1`
+> **SHA-256 (`TrackDeck-Setup.exe`):** `7234F72FC21DEF1AC6E5905AFA95EDFA750EFE9A9386B264080561C6B8F484F5`
 
 ---
 
