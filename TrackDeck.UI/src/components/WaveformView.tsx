@@ -223,15 +223,17 @@ export function WaveformView({
       }
 
       // 3. Phase-lock to VirtualDJ CC 118/119 whenever a real step transition arrives.
-      // Snaps immediately on seeks / cues / loops / initial load (> 3% diff),
-      // and gently corrects tiny drift so it NEVER runs ahead and NEVER jumps/replays.
+      // VirtualDJ's <bar min="0" max="127"> rounds (pos * 127 + 0.5), so a forward tick k->k+1
+      // fires at (k + 0.5) / 127 — subtracting 0.5/127 eliminates the +0.8s "running ahead" offset!
       if (Math.abs(rawPos - lastSyncPosRef.current[deck]) > 0.0001) {
-        const err = rawPos - smoothPosRef.current[deck];
+        const isStepForward = rawPos > lastSyncPosRef.current[deck] && rawPos - lastSyncPosRef.current[deck] < 0.02;
+        const vdjTruePos = isStepForward ? Math.max(0, rawPos - 0.5 / 127) : rawPos;
+        const err = vdjTruePos - smoothPosRef.current[deck];
         if (!ignoreFeedback && !isOverScrubbing) {
           if (Math.abs(err) > 0.03 || lastSyncPosRef.current[deck] === 0 || duration <= 0) {
-            smoothPosRef.current[deck] = rawPos;
+            smoothPosRef.current[deck] = vdjTruePos;
           } else {
-            smoothPosRef.current[deck] += err * 0.2;
+            smoothPosRef.current[deck] += err * 0.3;
           }
         }
         lastSyncPosRef.current[deck] = rawPos;
