@@ -21,7 +21,7 @@ Major update introducing **Live 3-Band HD Waveforms** synced across **Laptop & P
 3. Press **`Ctrl+Shift+L`** to lock the trackpad, **`2-finger swipe left`** for **Waveforms**, **`Ctrl+Shift+H`** to toggle the **HUD**, and **`Esc`** anytime to unlock.
 
 > **Windows SmartScreen Note:** Because `TrackDeck-Setup.exe` is an indie unsigned installer, Windows may show **"Windows protected your PC / Unknown publisher"**. Click **More info → Run anyway**.  
-> **SHA-256 (`TrackDeck-Setup.exe`):** `0958758639ECA9410C7721714B518F482416782E5A67CA3BAB03CF36D75AF1A1`
+> **SHA-256 (`TrackDeck-Setup.exe`):** `744C9FD7060D91CF91AEDAE3A4DC499424B50131DF898C00306680A545A3A8B1`
 
 ---
 

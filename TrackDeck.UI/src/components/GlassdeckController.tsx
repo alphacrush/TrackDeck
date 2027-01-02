@@ -236,6 +236,8 @@ export function GlassdeckController({
   const instruGlowRef = useRef<{ 1: number; 2: number }>({ 1: 0, 2: 0 });
   const wavePosRef = useRef<{ 1: number; 2: number }>({ 1: 0, 2: 0 });
   const waveLastRawPosRef = useRef<{ 1: number; 2: number }>({ 1: 0, 2: 0 });
+  const waveLastIdxRef = useRef<{ 1: number; 2: number }>({ 1: -1, 2: -1 });
+  const waveUpdatedAtRef = useRef<{ 1: number; 2: number }>({ 1: 0, 2: 0 });
   const lastSyncSeenAtRef = useRef<{ 1: number; 2: number }>({ 1: 0, 2: 0 });
   const padBankRef = useRef<{ 1: PadBank; 2: PadBank }>({ 1: 'cues', 2: 'cues' });
   const localPadsRef = useRef<Record<number, boolean>>({});
@@ -1085,6 +1087,15 @@ export function GlassdeckController({
         // Keep frame-accurate waveform playhead synced to VirtualDJ (same zero-jitter math as WaveformView)
         if (hasWave && wave) {
           const rawPos = fb.position[deckNum] ?? 0;
+
+          // Immediately reset sync state whenever a new song waveform loads
+          if (wave.updatedAt !== waveUpdatedAtRef.current[deckNum]) {
+            waveUpdatedAtRef.current[deckNum] = wave.updatedAt;
+            wavePosRef.current[deckNum] = rawPos;
+            waveLastRawPosRef.current[deckNum] = rawPos;
+            waveLastIdxRef.current[deckNum] = -1;
+          }
+
           if (isPlaying) {
             const baseBpm = fb.track[deckNum]?.bpm;
             const liveBpm = fb.bpm[deckNum];
@@ -1109,6 +1120,7 @@ export function GlassdeckController({
             const err = vdjTruePos - wavePosRef.current[deckNum];
             if (Math.abs(err) > 0.045 || waveLastRawPosRef.current[deckNum] === 0) {
               wavePosRef.current[deckNum] = vdjTruePos;
+              waveLastIdxRef.current[deckNum] = -1;
             } else if (err > 0) {
               wavePosRef.current[deckNum] += err * 0.12;
             } else if (!isPlaying) {
@@ -1152,9 +1164,29 @@ export function GlassdeckController({
         if (isPlaying && hasWave && wave) {
           const n = wave.low.length;
           const idx = Math.max(0, Math.min(n - 1, Math.floor(wavePosRef.current[deckNum] * (n - 1))));
-          const wLow = wave.low[idx] * (1 / 255);
-          const wMid = (wave.mid.length > idx ? wave.mid[idx] : wave.low[idx]) * (1 / 255);
-          const wHigh = (wave.high.length > idx ? wave.high[idx] : 0) * (1 / 255);
+          const prevIdx = waveLastIdxRef.current[deckNum];
+          waveLastIdxRef.current[deckNum] = idx;
+
+          // Max-pool every bucket crossed since the previous frame so NO kick, clap, or hi-hat peak is ever skipped!
+          const startIdx = prevIdx >= 0 && prevIdx <= idx && idx - prevIdx <= 24 ? prevIdx : idx;
+          let peakLow = 0;
+          let peakMid = 0;
+          let peakHigh = 0;
+          for (let k = startIdx; k <= idx; k++) {
+            const l = wave.low[k];
+            if (l > peakLow) peakLow = l;
+            if (wave.mid.length > k) {
+              const m = wave.mid[k];
+              if (m > peakMid) peakMid = m;
+            }
+            if (wave.high.length > k) {
+              const h = wave.high[k];
+              if (h > peakHigh) peakHigh = h;
+            }
+          }
+          const wLow = peakLow * (1 / 255);
+          const wMid = (wave.mid.length > idx ? peakMid : peakLow) * (1 / 255);
+          const wHigh = peakHigh * (1 / 255);
 
           // 1. Middle crisp WHITE ring (Low/Kick punch from exact real waveform — punchy & sensitive!)
           if (kickGate > 0 && wLow > 0.22) {

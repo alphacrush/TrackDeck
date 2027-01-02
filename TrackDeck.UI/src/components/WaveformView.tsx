@@ -135,6 +135,7 @@ export function WaveformView({
 
   const smoothPosRef = useRef<{ 1: number; 2: number }>({ 1: 0, 2: 0 });
   const lastSyncPosRef = useRef<{ 1: number; 2: number }>({ 1: 0, 2: 0 });
+  const waveUpdatedAtRef = useRef<{ 1: number; 2: number }>({ 1: 0, 2: 0 });
   const resyncAfterRef = useRef<{ 1: number; 2: number }>({ 1: 0, 2: 0 });
   const [windowSec, setWindowSec] = useState<number>(isPhoneMode ? 12 : 16);
   const windowSecRef = useRef<number>(isPhoneMode ? 12 : 16);
@@ -206,6 +207,13 @@ export function WaveformView({
       const duration = wave?.durationSeconds ?? 0;
       const coast = coastRef.current[deck];
       const isScrubbing = scrubRef.current.deck === deck;
+
+      // Reset position sync cleanly whenever a new song waveform loads
+      if (wave && wave.updatedAt !== waveUpdatedAtRef.current[deck]) {
+        waveUpdatedAtRef.current[deck] = wave.updatedAt;
+        smoothPosRef.current[deck] = rawPos;
+        lastSyncPosRef.current[deck] = rawPos;
+      }
 
       // 1. Handle Free Spin waveform inertia (zero-latency 60fps local scroll + MIDI jog ticks!)
       const nowMs = performance.now();
