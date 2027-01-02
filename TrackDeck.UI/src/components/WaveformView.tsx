@@ -1,5 +1,5 @@
-import { Play, RefreshCw, SkipBack } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { Minus, Play, Plus, RefreshCw, SkipBack } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import type { DeckFeedbackState } from '../types/trackdeck';
 
 interface WaveformViewProps {
@@ -96,6 +96,18 @@ export function WaveformView({
 
   const smoothPosRef = useRef<{ 1: number; 2: number }>({ 1: 0, 2: 0 });
   const lastSyncPosRef = useRef<{ 1: number; 2: number }>({ 1: 0, 2: 0 });
+  const [windowSec, setWindowSec] = useState<number>(isPhoneMode ? 12 : 16);
+  const windowSecRef = useRef<number>(isPhoneMode ? 12 : 16);
+  const pinchDistRef = useRef<number | null>(null);
+  const activeTouchesRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+
+  const applyZoom = (next: number) => {
+    // Clamp between 4 seconds (ultra-tight beatmatch) and 600 seconds (complete song overview)
+    const clamped = Math.round(Math.max(4, Math.min(600, next)));
+    windowSecRef.current = clamped;
+    setWindowSec(clamped);
+  };
+
   const scrubRef = useRef<{
     deck: 1 | 2 | null;
     pointerId: number | null;
@@ -188,11 +200,14 @@ export function WaveformView({
           const midY = h * 0.5;
 
           if (wave && wave.peaks.length > 0 && wave.durationSeconds > 0) {
-            // Crisp ~14 second scrolling window like VirtualDJ
-            const windowSec = isPhoneMode ? 10 : 14;
-            const windowFrac = Math.min(1, windowSec / wave.durationSeconds);
-            const startFrac = pos - windowFrac / 2;
-            const endFrac = pos + windowFrac / 2;
+            // User-controllable zoom window (4s tight beatmatch -> full song overview)
+            const currentZoomSec = windowSecRef.current;
+            const windowFrac =
+              currentZoomSec >= wave.durationSeconds
+                ? 1
+                : Math.max(0.01, currentZoomSec / wave.durationSeconds);
+            const startFrac = windowFrac >= 1 ? 0 : pos - windowFrac / 2;
+            const endFrac = windowFrac >= 1 ? 1 : pos + windowFrac / 2;
 
             const lowArr = wave.low && wave.low.length > 1 ? wave.low : wave.peaks;
             const midArr = wave.mid && wave.mid.length > 1 ? wave.mid : wave.peaks;
@@ -211,25 +226,28 @@ export function WaveformView({
             ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
             ctx.fillRect(0, 0, w * 0.5, h);
 
-            // Beat grid lines & colored downbeat squares (matching VirtualDJ)
-            if (bpm && bpm > 40) {
+            // Beat grid lines & colored downbeat squares (hide micro-ticks when zoomed far out)
+            if (bpm && bpm > 40 && windowSecRef.current <= 140) {
               const secPerBeat = 60 / bpm;
               const startSec = Math.max(0, startFrac * wave.durationSeconds);
               const endSec = Math.min(wave.durationSeconds, endFrac * wave.durationSeconds);
               const firstBeat = Math.floor(startSec / secPerBeat);
               const lastBeat = Math.ceil(endSec / secPerBeat);
+              const showSingleBeats = windowSecRef.current <= 40;
 
               for (let b = firstBeat; b <= lastBeat; b++) {
+                const isBar = b % 4 === 0;
+                if (!isBar && !showSingleBeats) continue;
+
                 const beatSec = b * secPerBeat;
                 const beatFrac = beatSec / wave.durationSeconds;
                 const x = ((beatFrac - startFrac) / windowFrac) * w;
                 if (x < 0 || x > w) continue;
 
-                const isBar = b % 4 === 0;
                 ctx.fillStyle = isBar ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.08)';
                 ctx.fillRect(x, 0, isBar ? 1.2 * dpr : 1 * dpr, h);
 
-                if (isBar) {
+                if (isBar && windowSecRef.current <= 90) {
                   const sq = 5.5 * dpr;
                   const sqY = deck === 1 ? h - sq - 2 * dpr : 2 * dpr;
                   ctx.fillStyle = squareColor;
@@ -251,8 +269,10 @@ export function WaveformView({
             );
           }
 
-          // Center crisp playhead needle + tiny marker triangle
-          const cx = w * 0.5;
+          // Playhead needle (tracks actual pos when fully zoomed out, centered when scrolling)
+          const showFull =
+            wave && wave.durationSeconds > 0 && windowSecRef.current >= wave.durationSeconds;
+          const cx = showFull ? pos * w : w * 0.5;
           ctx.fillStyle = 'rgba(255,255,255,0.12)';
           ctx.fillRect(cx - 4 * dpr, 0, 8 * dpr, h);
           ctx.fillStyle = '#ffffff';
@@ -337,10 +357,28 @@ export function WaveformView({
     window.setTimeout(() => sendNoteOff(1, note, 0), 90);
   };
 
-  // Interactive swipe/drag on the zoomed waveform scrubs/controls the deck in VirtualDJ!
+  // Interactive swipe/drag on the zoomed waveform scrubs/controls the deck in VirtualDJ,
+  // and 2-finger pinch or mouse wheel zooms both waveforms in/out smoothly!
+  const onWaveWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    const factor = e.deltaY > 0 ? 1.25 : 0.8;
+    applyZoom(windowSecRef.current * factor);
+  };
+
   const onWavePointerDown = (deck: 1 | 2, e: React.PointerEvent<HTMLDivElement>) => {
     e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
+    activeTouchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    // If 2 fingers are down, start pinch-to-zoom instead of scrubbing
+    if (activeTouchesRef.current.size === 2) {
+      const pts = Array.from(activeTouchesRef.current.values());
+      pinchDistRef.current = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      scrubRef.current = { deck: null, pointerId: null, lastX: 0, accum: 0 };
+      sendNoteOff(1, deck === 1 ? 10 : 20, 0);
+      return;
+    }
+
     scrubRef.current = {
       deck,
       pointerId: e.pointerId,
@@ -351,6 +389,23 @@ export function WaveformView({
   };
 
   const onWavePointerMove = (deck: 1 | 2, e: React.PointerEvent<HTMLDivElement>) => {
+    if (activeTouchesRef.current.has(e.pointerId)) {
+      activeTouchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+
+    // Handle 2-finger pinch-to-zoom
+    if (activeTouchesRef.current.size === 2 && pinchDistRef.current !== null) {
+      e.stopPropagation();
+      const pts = Array.from(activeTouchesRef.current.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      if (dist > 10 && pinchDistRef.current > 10) {
+        const ratio = pinchDistRef.current / dist;
+        applyZoom(windowSecRef.current * ratio);
+        pinchDistRef.current = dist;
+      }
+      return;
+    }
+
     const s = scrubRef.current;
     if (s.deck !== deck || s.pointerId !== e.pointerId) return;
     e.stopPropagation();
@@ -379,6 +434,11 @@ export function WaveformView({
   };
 
   const onWavePointerUp = (deck: 1 | 2, e: React.PointerEvent<HTMLDivElement>) => {
+    activeTouchesRef.current.delete(e.pointerId);
+    if (activeTouchesRef.current.size < 2) {
+      pinchDistRef.current = null;
+    }
+
     const s = scrubRef.current;
     if (s.deck !== deck || s.pointerId !== e.pointerId) return;
     e.stopPropagation();
@@ -470,14 +530,15 @@ export function WaveformView({
           </div>
         </div>
 
-        {/* Interactive Zoomed 3-Band Waveform (Drag/Swipe to Scratch & Control!) */}
+        {/* Interactive Zoomed 3-Band Waveform (Drag to Scrub, Wheel/Pinch to Zoom!) */}
         <div
           className="relative min-h-0 flex-1 cursor-grab touch-none overflow-hidden rounded-xl border border-white/[0.07] bg-[#080a0d] active:cursor-grabbing"
+          onWheel={onWaveWheel}
           onPointerDown={(e) => onWavePointerDown(deck, e)}
           onPointerMove={(e) => onWavePointerMove(deck, e)}
           onPointerUp={(e) => onWavePointerUp(deck, e)}
           onPointerCancel={(e) => onWavePointerUp(deck, e)}
-          title={`Drag or swipe to scratch / beatmatch Deck ${deck}`}
+          title={`Drag to scrub Deck ${deck} · Scroll or pinch to zoom`}
         >
           <canvas
             ref={isCyan ? zoomCanvas1Ref : zoomCanvas2Ref}
@@ -503,10 +564,62 @@ export function WaveformView({
   return (
     <div
       className={`flex h-full min-h-0 w-full flex-col ${
-        isPhoneMode ? 'gap-1.5 px-7 py-0.5' : 'gap-2.5 px-9 py-1.5'
+        isPhoneMode ? 'gap-1 px-7 py-0.5' : 'gap-2 px-9 py-1.5'
       }`}
     >
       {renderDeckLane(1)}
+
+      {/* Centered Zoom Control Bar (Zoom In / Out / Full Song) */}
+      <div className="flex shrink-0 items-center justify-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => applyZoom(windowSec * 1.4)}
+          title="Zoom out (show more of the song)"
+          aria-label="Zoom out waveform"
+          className="flex h-6 w-6 items-center justify-center rounded-md border border-white/10 bg-[#0b0b0e] text-zinc-300 transition hover:border-cyan-400/40 hover:text-cyan-200"
+        >
+          <Minus className="h-3 w-3" />
+        </button>
+
+        <input
+          type="range"
+          min={4}
+          max={300}
+          step={1}
+          value={Math.min(300, windowSec)}
+          onChange={(e) => applyZoom(Number(e.target.value))}
+          aria-label="Waveform zoom level"
+          className="h-1 w-28 cursor-pointer accent-cyan-400 sm:w-44"
+        />
+
+        <button
+          type="button"
+          onClick={() => applyZoom(windowSec * 0.7)}
+          title="Zoom in (tighter beatmatching view)"
+          aria-label="Zoom in waveform"
+          className="flex h-6 w-6 items-center justify-center rounded-md border border-white/10 bg-[#0b0b0e] text-zinc-300 transition hover:border-cyan-400/40 hover:text-cyan-200"
+        >
+          <Plus className="h-3 w-3" />
+        </button>
+
+        <span className="min-w-[44px] text-center font-mono text-[10px] tabular-nums text-zinc-400">
+          {windowSec >= 295 ? 'FULL' : `${windowSec}s`}
+        </span>
+
+        <button
+          type="button"
+          onClick={() => applyZoom(windowSec >= 295 ? 16 : 600)}
+          className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-medium transition ${
+            windowSec >= 295
+              ? 'border-cyan-400/50 bg-cyan-500/20 text-cyan-200'
+              : 'border-white/10 bg-[#0b0b0e] text-zinc-400 hover:text-white'
+          }`}
+          title={windowSec >= 295 ? 'Return to zoomed beatmatch view' : 'View complete song waveform'}
+        >
+          {windowSec >= 295 ? 'Zoom' : 'Full'}
+        </button>
+      </div>
+
       {renderDeckLane(2)}
     </div>
   );
