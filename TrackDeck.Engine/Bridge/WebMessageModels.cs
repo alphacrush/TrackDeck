@@ -34,6 +34,7 @@ public sealed record StatusMessage(
     [property: JsonPropertyName("hudOverlay")] bool HudOverlay,
     [property: JsonPropertyName("isTopmost")] bool IsTopmost,
     [property: JsonPropertyName("opacity")] double Opacity,
+    [property: JsonPropertyName("hudOpacity")] double HudOpacity,
     [property: JsonPropertyName("activeFingers")] int ActiveFingers,
     [property: JsonPropertyName("phoneServerRunning")] bool PhoneServerRunning,
     [property: JsonPropertyName("phoneConnectedCount")] int PhoneConnectedCount,

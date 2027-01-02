@@ -33,6 +33,7 @@ const INITIAL_STATUS: EngineStatus = {
   hudOverlay: true,
   isTopmost: false,
   opacity: 1,
+  hudOpacity: 1,
   activeFingers: 0,
   phoneServerRunning: false,
   phoneConnectedCount: 0,
@@ -362,6 +363,7 @@ export function useTrackDeckBridge() {
             hudOverlay: payload.hudOverlay ?? true,
             isTopmost: payload.isTopmost,
             opacity: payload.opacity ?? 1,
+            hudOpacity: payload.hudOpacity ?? 1,
             activeFingers: payload.activeFingers,
             phoneServerRunning: payload.phoneServerRunning ?? false,
             phoneConnectedCount: payload.phoneConnectedCount ?? 0,
@@ -598,6 +600,15 @@ export function useTrackDeckBridge() {
     [sendCommand]
   );
 
+  const setHudOpacity = useCallback(
+    (opacity: number) => {
+      const clamped = Math.max(0.25, Math.min(1, opacity));
+      setStatus((prev) => ({ ...prev, hudOpacity: clamped }));
+      sendCommand({ action: 'setHudOpacity', opacity: clamped });
+    },
+    [sendCommand]
+  );
+
   const rescanMidi = useCallback(() => {
     sendCommand({ action: 'rescanMidi' });
   }, [sendCommand]);
@@ -693,6 +704,7 @@ export function useTrackDeckBridge() {
     setHudPage,
     setTopmost,
     setOpacity,
+    setHudOpacity,
     rescanMidi,
     installVdjMapping,
     sendTestMidi,

@@ -182,6 +182,7 @@ export function App() {
     setHudPage,
     setTopmost,
     setOpacity,
+    setHudOpacity,
     rescanMidi,
     installVdjMapping,
     sendTestMidi,
@@ -578,6 +579,7 @@ export function App() {
           onOpenGuide={() => setGuideOpen(true)}
           onToggleTopmost={() => setTopmost(!status.isTopmost)}
           onChangeOpacity={setOpacity}
+          onChangeHudOpacity={setHudOpacity}
           onRescanMidi={rescanMidi}
           onInstallVdjMapping={installVdjMapping}
           onCheckForUpdates={checkForUpdates}

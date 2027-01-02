@@ -24,6 +24,7 @@ export interface EngineStatus {
   hudOverlay: boolean;
   isTopmost: boolean;
   opacity: number;
+  hudOpacity: number;
   activeFingers: number;
   phoneServerRunning: boolean;
   phoneConnectedCount: number;
@@ -245,6 +246,7 @@ export type OutgoingEngineCommand =
   | { action: 'setHudPage'; page: 'deck' | 'waves' }
   | { action: 'setTopmost'; topmost: boolean }
   | { action: 'setOpacity'; opacity: number }
+  | { action: 'setHudOpacity'; opacity: number }
   | { action: 'rescanMidi' }
   | { action: 'installVdjMapping' }
   | { action: 'checkForUpdates' }

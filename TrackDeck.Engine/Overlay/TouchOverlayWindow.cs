@@ -223,6 +223,11 @@ public sealed class TouchOverlayWindow : Window
         _waveGuidesCanvas.Visibility = isWavesPage ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    public void SetHudOpacity(double opacity)
+    {
+        Opacity = Math.Clamp(opacity, 0.25, 1.0);
+    }
+
     public void SetMixerMode(bool isStems)
     {
         string[] labels = isStems ? ["IN", "HH", "VC", "KK", "BS"] : ["GN", "HI", "MD", "LO", "FT"];

@@ -80,6 +80,7 @@ public partial class MainWindow : Window
     private readonly long[] _lastStemLvlUiMs = new long[8];
     private PhoneRemoteServer? _phoneServer;
     private bool _hudOverlayEnabled = true;
+    private double _hudOpacity = 1.0;
     private bool _wasVdjRunning;
     private string _mixerMode = "eq";
     private bool _mixerModeSyncedFromMidi;
@@ -730,6 +731,15 @@ public partial class MainWindow : Window
                         _hudOverlay.SetPageMode(message.Page.Equals("waves", StringComparison.OrdinalIgnoreCase));
                     }
                     break;
+
+                case "setHudOpacity":
+                    if (!fromPhone && message.Opacity.HasValue)
+                    {
+                        _hudOpacity = Math.Clamp(message.Opacity.Value, 0.25, 1.0);
+                        _hudOverlay.SetHudOpacity(_hudOpacity);
+                        PostStatus();
+                    }
+                    break;
             }
         }
         catch (Exception ex)
@@ -1034,6 +1044,7 @@ public partial class MainWindow : Window
             _hudOverlayEnabled,
             Topmost,
             _windowOpacity,
+            _hudOpacity,
             _activeFingers,
             _phoneServer?.IsRunning ?? false,
             _phoneServer?.ConnectedCount ?? 0,

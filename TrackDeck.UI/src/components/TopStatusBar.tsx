@@ -47,6 +47,7 @@ interface TopStatusBarProps {
   onOpenGuide: () => void;
   onToggleTopmost: () => void;
   onChangeOpacity: (opacity: number) => void;
+  onChangeHudOpacity: (opacity: number) => void;
   onRescanMidi: () => void;
   onInstallVdjMapping: () => void;
   onCheckForUpdates: () => void;
@@ -76,6 +77,7 @@ export function TopStatusBar({
   onOpenGuide,
   onToggleTopmost,
   onChangeOpacity,
+  onChangeHudOpacity,
   onRescanMidi,
   onInstallVdjMapping,
   onCheckForUpdates,
@@ -500,6 +502,22 @@ export function TopStatusBar({
                     value={Math.round(status.opacity * 100)}
                     onChange={(e) => onChangeOpacity(Number(e.target.value) / 100)}
                     className="h-1 w-full cursor-pointer accent-cyan-400"
+                  />
+                </label>
+
+                <label className="block space-y-1 pt-0.5">
+                  <div className="flex justify-between font-mono text-[10px] text-zinc-400">
+                    <span>HUD Opacity</span>
+                    <span className="tabular-nums text-zinc-200">{Math.round((status.hudOpacity ?? 1) * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={25}
+                    max={100}
+                    step={2}
+                    value={Math.round((status.hudOpacity ?? 1) * 100)}
+                    onChange={(e) => onChangeHudOpacity(Number(e.target.value) / 100)}
+                    className="h-1 w-full cursor-pointer accent-violet-400"
                   />
                 </label>
 
