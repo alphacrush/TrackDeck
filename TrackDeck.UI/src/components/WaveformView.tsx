@@ -35,37 +35,45 @@ function drawBandSilhouette(
 
   const midY = h * 0.5;
   const maxHalfH = h * maxAmpFrac;
-
-  const ptsX: number[] = [];
-  const ptsH: number[] = [];
-
-  for (let x = 0; x <= w; x += pixelStep) {
-    const frac = startFrac + (x / w) * windowFrac;
-    if (frac < 0 || frac > 1) {
-      ptsX.push(x);
-      ptsH.push(0);
-      continue;
-    }
-    const idxF = frac * (n - 1);
-    const i0 = Math.floor(idxF);
-    const i1 = Math.min(n - 1, i0 + 1);
-    const t = idxF - i0;
-    const val = (arr[i0] * (1 - t) + arr[i1] * t) / 255;
-    ptsX.push(x);
-    ptsH.push(Math.max(0.5, val * maxHalfH));
-  }
-
-  if (ptsX.length < 2) return;
+  const invW = windowFrac / w;
+  const nMinus1 = n - 1;
 
   ctx.beginPath();
-  // Top half left -> right
-  ctx.moveTo(ptsX[0], midY - ptsH[0]);
-  for (let i = 1; i < ptsX.length; i++) {
-    ctx.lineTo(ptsX[i], midY - ptsH[i]);
+  // Top half left -> right (zero array allocations for locked 60/120fps!)
+  let started = false;
+  for (let x = 0; x <= w; x += pixelStep) {
+    const frac = startFrac + x * invW;
+    let halfH = 0;
+    if (frac >= 0 && frac <= 1) {
+      const idxF = frac * nMinus1;
+      const i0 = idxF | 0;
+      const i1 = i0 < nMinus1 ? i0 + 1 : nMinus1;
+      const t = idxF - i0;
+      const val = (arr[i0] + (arr[i1] - arr[i0]) * t) * (1 / 255);
+      halfH = val * maxHalfH;
+      if (halfH < 0.5) halfH = 0.5;
+    }
+    if (!started) {
+      ctx.moveTo(x, midY - halfH);
+      started = true;
+    } else {
+      ctx.lineTo(x, midY - halfH);
+    }
   }
   // Bottom half right -> left
-  for (let i = ptsX.length - 1; i >= 0; i--) {
-    ctx.lineTo(ptsX[i], midY + ptsH[i]);
+  for (let x = w - (w % pixelStep); x >= 0; x -= pixelStep) {
+    const frac = startFrac + x * invW;
+    let halfH = 0;
+    if (frac >= 0 && frac <= 1) {
+      const idxF = frac * nMinus1;
+      const i0 = idxF | 0;
+      const i1 = i0 < nMinus1 ? i0 + 1 : nMinus1;
+      const t = idxF - i0;
+      const val = (arr[i0] + (arr[i1] - arr[i0]) * t) * (1 / 255);
+      halfH = val * maxHalfH;
+      if (halfH < 0.5) halfH = 0.5;
+    }
+    ctx.lineTo(x, midY + halfH);
   }
   ctx.closePath();
   ctx.fillStyle = fillStyle;
@@ -144,8 +152,8 @@ export function WaveformView({
   const activeTouchesRef = useRef<Map<number, { x: number; y: number }>>(new Map());
 
   const applyZoom = (next: number) => {
-    // Clamp between 4 seconds (ultra-tight beatmatch) and 600 seconds (complete song overview)
-    const clamped = Math.round(Math.max(4, Math.min(600, next)));
+    // Clamp between 1.5 seconds (VirtualDJ max tight beatmatch zoom) and 600 seconds (complete song)
+    const clamped = Math.round(Math.max(1.5, Math.min(600, next)) * 2) / 2;
     windowSecRef.current = clamped;
     setWindowSec(clamped);
   };
@@ -300,9 +308,9 @@ export function WaveformView({
       if (playEl) playEl.dataset.active = isPlaying ? '1' : '0';
       if (syncEl) syncEl.dataset.active = isSynced ? '1' : '0';
 
-      // Draw Zoomed 3-Band Continuous Scrolling Waveform
+      // Draw Zoomed 3-Band Continuous Scrolling Waveform (zero-alloc fast path)
       if (zoomCanvas) {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
         const rect = zoomCanvas.getBoundingClientRect();
         const w = Math.max(10, Math.round(rect.width * dpr));
         const h = Math.max(10, Math.round(rect.height * dpr));
@@ -316,19 +324,19 @@ export function WaveformView({
           const midY = h * 0.5;
 
           if (wave && wave.peaks.length > 0 && wave.durationSeconds > 0) {
-            // User-controllable zoom window (4s tight beatmatch -> full song overview)
+            // User-controllable zoom window (1.5s VirtualDJ max zoom -> full song overview)
             const currentZoomSec = windowSecRef.current;
             const windowFrac =
               currentZoomSec >= wave.durationSeconds
                 ? 1
-                : Math.max(0.01, currentZoomSec / wave.durationSeconds);
+                : Math.max(0.004, currentZoomSec / wave.durationSeconds);
             const startFrac = windowFrac >= 1 ? 0 : pos - windowFrac / 2;
             const endFrac = windowFrac >= 1 ? 1 : pos + windowFrac / 2;
 
             const lowArr = wave.low && wave.low.length > 1 ? wave.low : wave.peaks;
             const midArr = wave.mid && wave.mid.length > 1 ? wave.mid : wave.peaks;
             const highArr = wave.high && wave.high.length > 1 ? wave.high : [];
-            const pxStep = Math.max(1.5 * dpr, 2);
+            const pxStep = Math.max(2, Math.round(2.5 * dpr));
 
             // 1. Subtle dimmed past tint overlay
             // 2. Layered Bass -> Mid continuous body, then gated crisp High transient spikes ONLY
@@ -769,9 +777,9 @@ export function WaveformView({
 
         <input
           type="range"
-          min={4}
+          min={1.5}
           max={300}
-          step={1}
+          step={0.5}
           value={Math.min(300, windowSec)}
           onChange={(e) => applyZoom(Number(e.target.value))}
           aria-label="Waveform zoom level"
@@ -789,7 +797,7 @@ export function WaveformView({
         </button>
 
         <span className="min-w-[44px] text-center font-mono text-[10px] tabular-nums text-zinc-400">
-          {windowSec >= 295 ? 'FULL' : `${windowSec}s`}
+          {windowSec >= 295 ? 'FULL' : `${Number.isInteger(windowSec) ? windowSec : windowSec.toFixed(1)}s`}
         </span>
 
         <button
