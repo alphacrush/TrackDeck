@@ -35,6 +35,8 @@ function parseReleaseHighlights(raw: string): string[] {
   for (const rawLine of raw.split(/\r?\n/)) {
     const line = rawLine.trim();
     if (!line) continue;
+    // Stop before install/prerequisites sections so only highlights are shown
+    if (/^##\s+(install|prerequisites|download|checksum|sha-256)/i.test(line)) break;
     // Skip images, rules, blockquotes, headers, and footer credits
     if (line.startsWith('![') || line.startsWith('---') || line.startsWith('>')) continue;
     if (line.startsWith('#')) continue;

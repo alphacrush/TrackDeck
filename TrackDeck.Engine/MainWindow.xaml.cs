@@ -388,6 +388,23 @@ public partial class MainWindow : Window
 #endif
             core.WebMessageReceived += OnWebMessageReceived;
             core.NavigationCompleted += OnNavigationCompleted;
+            core.NewWindowRequested += (_, args) =>
+            {
+                if (Uri.TryCreate(args.Uri, UriKind.Absolute, out var uri) &&
+                    (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
+                {
+                    args.Handled = true;
+                    try
+                    {
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                        {
+                            FileName = uri.AbsoluteUri,
+                            UseShellExecute = true
+                        });
+                    }
+                    catch { }
+                }
+            };
 
             _webViewReady = true;
 

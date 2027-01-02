@@ -70,7 +70,7 @@ export function MidiDock({
       {/* Subtle right actions */}
       <div className="flex shrink-0 items-center gap-3">
         <span className="hidden text-zinc-600 md:inline">
-          Ctrl+Shift+L lock · Esc release
+          Ctrl+Shift+L lock · Ctrl+Shift+H HUD · Esc release
         </span>
         <button
           type="button"
