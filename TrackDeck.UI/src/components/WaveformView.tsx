@@ -231,30 +231,23 @@ export function WaveformView({
         lastRotDegRef.current[deck] = rotDeg;
       }
 
-      // 3. Single-source-of-truth macro-position anchoring from VirtualDJ's CC 118/119
-      // Snap cleanly whenever VirtualDJ differs from our visual playhead after release/seek/cue!
+      // 3. Macro-position sync from VirtualDJ CC 118/119:
+      // NEVER pull the wave backwards on coarse 7-bit step boundaries (causes "replay" jitter!).
+      // Only hard-snap on real seeks/cues/loops (> 4% jump) or initial track load.
       const isOverScrubbing = overScrubRef.current.deck === deck;
       if (Math.abs(rawPos - lastSyncPosRef.current[deck]) > 0.0001) {
         const diff = Math.abs(rawPos - smoothPosRef.current[deck]);
         if (!ignoreFeedback && !isOverScrubbing) {
-          if (diff > 0.012 || lastSyncPosRef.current[deck] === 0 || duration <= 0) {
+          if (diff > 0.04 || lastSyncPosRef.current[deck] === 0 || duration <= 0) {
             smoothPosRef.current[deck] = rawPos;
-          } else {
-            smoothPosRef.current[deck] += (rawPos - smoothPosRef.current[deck]) * 0.28;
           }
         }
         lastSyncPosRef.current[deck] = rawPos;
-      } else if (!ignoreFeedback && !isOverScrubbing && duration > 0) {
-        // When idle (paused or after releasing a scrub), ALWAYS stay anchored within 1 step of VDJ
-        const drift = Math.abs(rawPos - smoothPosRef.current[deck]);
-        if (drift > 0.015) {
-          smoothPosRef.current[deck] += (rawPos - smoothPosRef.current[deck]) * 0.35;
-        } else if (isPlaying && !gotRotDelta) {
-          const pitchVal = fb.controlValues[deck === 1 ? 'd1-pitch' : 'd2-pitch'] ?? 64;
-          const pitchPct = ((pitchVal - 64) / 63) * (fb.pitchRange || 50);
-          const rate = Math.max(0.1, 1 + pitchPct / 100);
-          smoothPosRef.current[deck] = Math.min(1, smoothPosRef.current[deck] + (dt * rate) / duration);
-        }
+      } else if (!ignoreFeedback && !isOverScrubbing && isPlaying && duration > 0 && !gotRotDelta) {
+        const pitchVal = fb.controlValues[deck === 1 ? 'd1-pitch' : 'd2-pitch'] ?? 64;
+        const pitchPct = ((pitchVal - 64) / 63) * (fb.pitchRange || 50);
+        const rate = Math.max(0.1, 1 + pitchPct / 100);
+        smoothPosRef.current[deck] = Math.min(1, smoothPosRef.current[deck] + (dt * rate) / duration);
       }
 
       const pos = Math.max(0, Math.min(1, smoothPosRef.current[deck]));
