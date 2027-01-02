@@ -84,6 +84,10 @@
   <!-- Crossfader -->
   <map value="CROSSFADER"   action="crossfader" />
 
+  <!-- Direct Overview Waveform Seek (0..127 -> 0%..100% of song) -->
+  <map value="SEEK_1"       action="deck 1 song_pos" />
+  <map value="SEEK_2"       action="deck 2 song_pos" />
+
   <!-- Two-Way Feedback: Transport State (echo-free <bar> CCs 51-56) -->
   <map value="FB_PLAY_1"    action="deck 1 play" />
   <map value="FB_CUE_1"     action="deck 1 cue_button" />

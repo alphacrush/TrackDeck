@@ -100,6 +100,10 @@
        ========================================================= -->
   <slider cc="0x32" channel="0" min="0x00" max="0x7F" name="CROSSFADER" />
 
+  <!-- Direct Song Position Seek Sliders (CC 1 / CC 2, completely unused echo-free inputs) -->
+  <slider cc="0x01" channel="0" deck="1" min="0x00" max="0x7F" name="SEEK_1" />
+  <slider cc="0x02" channel="0" deck="2" min="0x00" max="0x7F" name="SEEK_2" />
+
   <!-- =========================================================
        TWO-WAY FEEDBACK OUTPUTS (VirtualDJ => TrackDeck)
        ALL feedback uses dedicated echo-free <bar> CCs so NO feedback byte

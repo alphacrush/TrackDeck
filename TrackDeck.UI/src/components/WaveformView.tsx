@@ -120,6 +120,11 @@ export function WaveformView({
     velStepsPerSec: number;
     accum: number;
   }>({ deck: null, pointerId: null, lastX: 0, lastTs: 0, velStepsPerSec: 0, accum: 0 });
+  const overScrubRef = useRef<{
+    deck: 1 | 2 | null;
+    pointerId: number | null;
+    lastSentCc: number;
+  }>({ deck: null, pointerId: null, lastSentCc: -1 });
   const coastRef = useRef<{
     1: { vel: number; accum: number; active: boolean };
     2: { vel: number; accum: number; active: boolean };
@@ -226,22 +231,30 @@ export function WaveformView({
         lastRotDegRef.current[deck] = rotDeg;
       }
 
-      // 3. Macro-position anchoring from VirtualDJ's CC 118/119 (snaps on seek / cue / loop / initial load)
+      // 3. Single-source-of-truth macro-position anchoring from VirtualDJ's CC 118/119
+      // Snap cleanly whenever VirtualDJ differs from our visual playhead after release/seek/cue!
+      const isOverScrubbing = overScrubRef.current.deck === deck;
       if (Math.abs(rawPos - lastSyncPosRef.current[deck]) > 0.0001) {
         const diff = Math.abs(rawPos - smoothPosRef.current[deck]);
-        if (!ignoreFeedback) {
-          if (diff > 0.018 || lastSyncPosRef.current[deck] === 0 || duration <= 0) {
+        if (!ignoreFeedback && !isOverScrubbing) {
+          if (diff > 0.012 || lastSyncPosRef.current[deck] === 0 || duration <= 0) {
             smoothPosRef.current[deck] = rawPos;
           } else {
-            smoothPosRef.current[deck] += (rawPos - smoothPosRef.current[deck]) * 0.14;
+            smoothPosRef.current[deck] += (rawPos - smoothPosRef.current[deck]) * 0.28;
           }
         }
         lastSyncPosRef.current[deck] = rawPos;
-      } else if (isPlaying && duration > 0 && !gotRotDelta && !ignoreFeedback) {
-        const pitchVal = fb.controlValues[deck === 1 ? 'd1-pitch' : 'd2-pitch'] ?? 64;
-        const pitchPct = ((pitchVal - 64) / 63) * (fb.pitchRange || 50);
-        const rate = Math.max(0.1, 1 + pitchPct / 100);
-        smoothPosRef.current[deck] = Math.min(1, smoothPosRef.current[deck] + (dt * rate) / duration);
+      } else if (!ignoreFeedback && !isOverScrubbing && duration > 0) {
+        // When idle (paused or after releasing a scrub), ALWAYS stay anchored within 1 step of VDJ
+        const drift = Math.abs(rawPos - smoothPosRef.current[deck]);
+        if (drift > 0.015) {
+          smoothPosRef.current[deck] += (rawPos - smoothPosRef.current[deck]) * 0.35;
+        } else if (isPlaying && !gotRotDelta) {
+          const pitchVal = fb.controlValues[deck === 1 ? 'd1-pitch' : 'd2-pitch'] ?? 64;
+          const pitchPct = ((pitchVal - 64) / 63) * (fb.pitchRange || 50);
+          const rate = Math.max(0.1, 1 + pitchPct / 100);
+          smoothPosRef.current[deck] = Math.min(1, smoothPosRef.current[deck] + (dt * rate) / duration);
+        }
       }
 
       const pos = Math.max(0, Math.min(1, smoothPosRef.current[deck]));
@@ -557,6 +570,46 @@ export function WaveformView({
     }
   };
 
+  // Interactive overview waveform seek (click or drag white bar anywhere -> syncs zoomed wave + VirtualDJ!)
+  const seekOverview = (deck: 1 | 2, clientX: number, el: HTMLDivElement) => {
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const frac = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    smoothPosRef.current[deck] = frac;
+    lastSyncPosRef.current[deck] = frac;
+    const ccVal = Math.max(0, Math.min(127, Math.round(frac * 127)));
+    if (ccVal !== overScrubRef.current.lastSentCc) {
+      overScrubRef.current.lastSentCc = ccVal;
+      sendCC(1, deck === 1 ? 1 : 2, ccVal);
+    }
+  };
+
+  const onOverPointerDown = (deck: 1 | 2, e: React.PointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    coastRef.current[deck] = { vel: 0, accum: 0, active: false };
+    overScrubRef.current = { deck, pointerId: e.pointerId, lastSentCc: -1 };
+    seekOverview(deck, e.clientX, e.currentTarget);
+  };
+
+  const onOverPointerMove = (deck: 1 | 2, e: React.PointerEvent<HTMLDivElement>) => {
+    if (overScrubRef.current.deck !== deck || overScrubRef.current.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    seekOverview(deck, e.clientX, e.currentTarget);
+  };
+
+  const onOverPointerUp = (deck: 1 | 2, e: React.PointerEvent<HTMLDivElement>) => {
+    if (overScrubRef.current.deck !== deck || overScrubRef.current.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // Ignore
+    }
+    resyncAfterRef.current[deck] = performance.now() + 180;
+    overScrubRef.current = { deck: null, pointerId: null, lastSentCc: -1 };
+  };
+
   const renderDeckLane = (deck: 1 | 2) => {
     const isCyan = deck === 1;
     const playNote = isCyan ? 11 : 21;
@@ -652,15 +705,20 @@ export function WaveformView({
           />
         </div>
 
-        {/* Full-Track 3-Band Overview Waveform */}
+        {/* Full-Track 3-Band Overview Waveform (click or drag white bar to jump anywhere!) */}
         <div
-          className={`mt-1.5 shrink-0 overflow-hidden rounded-lg border border-white/[0.06] bg-black/70 ${
-            isPhoneMode ? 'h-6' : 'h-9'
+          className={`mt-1.5 shrink-0 cursor-pointer touch-none overflow-hidden rounded-lg border border-white/[0.08] bg-black/70 transition hover:border-white/25 ${
+            isPhoneMode ? 'h-7' : 'h-10'
           }`}
+          onPointerDown={(e) => onOverPointerDown(deck, e)}
+          onPointerMove={(e) => onOverPointerMove(deck, e)}
+          onPointerUp={(e) => onOverPointerUp(deck, e)}
+          onPointerCancel={(e) => onOverPointerUp(deck, e)}
+          title={`Click or drag to jump anywhere in Deck ${deck}`}
         >
           <canvas
             ref={isCyan ? overCanvas1Ref : overCanvas2Ref}
-            className="h-full w-full"
+            className="pointer-events-none h-full w-full"
           />
         </div>
       </section>
