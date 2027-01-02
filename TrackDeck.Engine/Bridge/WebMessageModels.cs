@@ -78,6 +78,9 @@ public sealed record WaveformDataMessage(
     [property: JsonPropertyName("title")] string Title,
     [property: JsonPropertyName("durationSeconds")] double DurationSeconds,
     [property: JsonPropertyName("peaks")] int[] Peaks,
+    [property: JsonPropertyName("low")] int[] Low,
+    [property: JsonPropertyName("mid")] int[] Mid,
+    [property: JsonPropertyName("high")] int[] High,
     [property: JsonPropertyName("timestamp")] long Timestamp
 );
 

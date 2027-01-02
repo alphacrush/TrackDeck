@@ -7,6 +7,7 @@ interface WaveformViewProps {
   isPhoneMode?: boolean;
   sendNoteOn: (channel: number, note: number, velocity?: number) => boolean;
   sendNoteOff: (channel: number, note: number, velocity?: number) => boolean;
+  sendCC: (channel: number, controller: number, value: number) => boolean;
 }
 
 function formatTime(sec: number): string {
@@ -17,11 +18,65 @@ function formatTime(sec: number): string {
   return `${m}:${s < 10 ? '0' : ''}${s}`;
 }
 
+function drawBandSilhouette(
+  ctx: CanvasRenderingContext2D,
+  arr: number[],
+  startFrac: number,
+  windowFrac: number,
+  w: number,
+  h: number,
+  maxAmpFrac: number,
+  fillStyle: string,
+  pixelStep: number
+) {
+  const n = arr.length;
+  if (n < 2) return;
+
+  const midY = h * 0.5;
+  const maxHalfH = h * maxAmpFrac;
+
+  const ptsX: number[] = [];
+  const ptsH: number[] = [];
+
+  for (let x = 0; x <= w; x += pixelStep) {
+    const frac = startFrac + (x / w) * windowFrac;
+    if (frac < 0 || frac > 1) {
+      ptsX.push(x);
+      ptsH.push(0);
+      continue;
+    }
+    const idxF = frac * (n - 1);
+    const i0 = Math.floor(idxF);
+    const i1 = Math.min(n - 1, i0 + 1);
+    const t = idxF - i0;
+    const val = (arr[i0] * (1 - t) + arr[i1] * t) / 255;
+    ptsX.push(x);
+    ptsH.push(Math.max(0.5, val * maxHalfH));
+  }
+
+  if (ptsX.length < 2) return;
+
+  ctx.beginPath();
+  // Top half left -> right
+  ctx.moveTo(ptsX[0], midY - ptsH[0]);
+  for (let i = 1; i < ptsX.length; i++) {
+    ctx.lineTo(ptsX[i], midY - ptsH[i]);
+  }
+  // Bottom half right -> left
+  for (let i = ptsX.length - 1; i >= 0; i--) {
+    ctx.lineTo(ptsX[i], midY + ptsH[i]);
+  }
+  ctx.closePath();
+  ctx.fillStyle = fillStyle;
+  ctx.fill();
+}
+
 export function WaveformView({
   feedbackRef,
   isPhoneMode = false,
   sendNoteOn,
   sendNoteOff,
+  sendCC,
 }: WaveformViewProps) {
   const zoomCanvas1Ref = useRef<HTMLCanvasElement>(null);
   const zoomCanvas2Ref = useRef<HTMLCanvasElement>(null);
@@ -41,6 +96,12 @@ export function WaveformView({
 
   const smoothPosRef = useRef<{ 1: number; 2: number }>({ 1: 0, 2: 0 });
   const lastSyncPosRef = useRef<{ 1: number; 2: number }>({ 1: 0, 2: 0 });
+  const scrubRef = useRef<{
+    deck: 1 | 2 | null;
+    pointerId: number | null;
+    lastX: number;
+    accum: number;
+  }>({ deck: null, pointerId: null, lastX: 0, accum: 0 });
 
   useEffect(() => {
     let rafId = 0;
@@ -63,9 +124,12 @@ export function WaveformView({
       const isPlaying = fb.play[deck];
       const isSynced = fb.sync[deck];
       const bpm = fb.bpm[deck];
-      const accent = deck === 1 ? '#22d3ee' : '#a78bfa';
-      const accentDim = deck === 1 ? 'rgba(34, 211, 238, 0.32)' : 'rgba(167, 139, 250, 0.32)';
-      const accentSoft = deck === 1 ? 'rgba(34, 211, 238, 0.14)' : 'rgba(167, 139, 250, 0.14)';
+
+      // VirtualDJ-style 3-band palette matching TrackDeck cyan (D1) / violet (D2)
+      const bassColor = deck === 1 ? '#084b62' : '#3d1c61';
+      const midColor = deck === 1 ? '#0ea5e9' : '#9366f5';
+      const highColor = deck === 1 ? '#d6f7ff' : '#f5d0fe';
+      const squareColor = deck === 1 ? '#22d3ee' : '#c084fc';
 
       // Smooth playhead prediction anchored to MIDI CC 118/119
       const rawPos = fb.position[deck] ?? 0;
@@ -73,15 +137,13 @@ export function WaveformView({
 
       if (Math.abs(rawPos - lastSyncPosRef.current[deck]) > 0.0001) {
         const diff = Math.abs(rawPos - smoothPosRef.current[deck]);
-        // Re-snap immediately on seek/cue/loop jump (> 2.5% jump), otherwise gently correct drift
-        if (diff > 0.025 || !isPlaying || duration <= 0) {
+        if (diff > 0.025 || !isPlaying || duration <= 0 || scrubRef.current.deck === deck) {
           smoothPosRef.current[deck] = rawPos;
         } else {
-          smoothPosRef.current[deck] += (rawPos - smoothPosRef.current[deck]) * 0.22;
+          smoothPosRef.current[deck] += (rawPos - smoothPosRef.current[deck]) * 0.25;
         }
         lastSyncPosRef.current[deck] = rawPos;
-      } else if (isPlaying && duration > 0) {
-        // Compute live pitch-adjusted playback rate
+      } else if (isPlaying && duration > 0 && scrubRef.current.deck !== deck) {
         const pitchVal = fb.controlValues[deck === 1 ? 'd1-pitch' : 'd2-pitch'] ?? 64;
         const pitchPct = ((pitchVal - 64) / 63) * (fb.pitchRange || 50);
         const rate = Math.max(0.1, 1 + pitchPct / 100);
@@ -90,7 +152,7 @@ export function WaveformView({
 
       const pos = Math.max(0, Math.min(1, smoothPosRef.current[deck]));
 
-      // Update text labels without triggering React re-renders
+      // Direct DOM updates (zero React re-renders)
       if (titleEl) {
         const displayTitle = track?.title || wave?.title || `Deck ${deck} — Empty`;
         if (titleEl.textContent !== displayTitle) titleEl.textContent = displayTitle;
@@ -107,14 +169,10 @@ export function WaveformView({
         const text = duration > 0 ? `${formatTime(elapsed)}  /  -${formatTime(remain)}` : '--:--  /  --:--';
         if (timeEl.textContent !== text) timeEl.textContent = text;
       }
-      if (playEl) {
-        playEl.dataset.active = isPlaying ? '1' : '0';
-      }
-      if (syncEl) {
-        syncEl.dataset.active = isSynced ? '1' : '0';
-      }
+      if (playEl) playEl.dataset.active = isPlaying ? '1' : '0';
+      if (syncEl) syncEl.dataset.active = isSynced ? '1' : '0';
 
-      // Draw Zoomed Scrolling Waveform
+      // Draw Zoomed 3-Band Continuous Scrolling Waveform
       if (zoomCanvas) {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const rect = zoomCanvas.getBoundingClientRect();
@@ -129,18 +187,31 @@ export function WaveformView({
           ctx.clearRect(0, 0, w, h);
           const midY = h * 0.5;
 
-          // Center baseline
-          ctx.fillStyle = 'rgba(255,255,255,0.06)';
-          ctx.fillRect(0, midY - 0.5 * dpr, w, 1 * dpr);
-
           if (wave && wave.peaks.length > 0 && wave.durationSeconds > 0) {
-            // Show ~18 seconds window centered on playhead
-            const windowSec = 18;
+            // Crisp ~14 second scrolling window like VirtualDJ
+            const windowSec = isPhoneMode ? 10 : 14;
             const windowFrac = Math.min(1, windowSec / wave.durationSeconds);
             const startFrac = pos - windowFrac / 2;
             const endFrac = pos + windowFrac / 2;
 
-            // Beat grid vertical ticks
+            const lowArr = wave.low && wave.low.length > 1 ? wave.low : wave.peaks;
+            const midArr = wave.mid && wave.mid.length > 1 ? wave.mid : wave.peaks;
+            const highArr = wave.high && wave.high.length > 1 ? wave.high : [];
+            const pxStep = Math.max(1.5 * dpr, 2);
+
+            // 1. Subtle dimmed past tint overlay
+            // 2. Layered 3-band continuous waveform silhouettes (Bass -> Mid -> High)
+            drawBandSilhouette(ctx, lowArr, startFrac, windowFrac, w, h, 0.41, bassColor, pxStep);
+            drawBandSilhouette(ctx, midArr, startFrac, windowFrac, w, h, 0.34, midColor, pxStep);
+            if (highArr.length > 1) {
+              drawBandSilhouette(ctx, highArr, startFrac, windowFrac, w, h, 0.25, highColor, pxStep);
+            }
+
+            // Soft darkened veil over already-played side (left of playhead) so upcoming beats pop
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+            ctx.fillRect(0, 0, w * 0.5, h);
+
+            // Beat grid lines & colored downbeat squares (matching VirtualDJ)
             if (bpm && bpm > 40) {
               const secPerBeat = 60 / bpm;
               const startSec = Math.max(0, startFrac * wave.durationSeconds);
@@ -153,56 +224,43 @@ export function WaveformView({
                 const beatFrac = beatSec / wave.durationSeconds;
                 const x = ((beatFrac - startFrac) / windowFrac) * w;
                 if (x < 0 || x > w) continue;
+
                 const isBar = b % 4 === 0;
-                ctx.fillStyle = isBar ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.06)';
-                ctx.fillRect(x, isBar ? 0 : h * 0.14, isBar ? 1.2 * dpr : 1 * dpr, isBar ? h : h * 0.72);
+                ctx.fillStyle = isBar ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.08)';
+                ctx.fillRect(x, 0, isBar ? 1.2 * dpr : 1 * dpr, h);
+
+                if (isBar) {
+                  const sq = 5.5 * dpr;
+                  const sqY = deck === 1 ? h - sq - 2 * dpr : 2 * dpr;
+                  ctx.fillStyle = squareColor;
+                  ctx.fillRect(x - sq / 2, sqY, sq, sq);
+                }
               }
             }
-
-            // Draw real waveform bars
-            const barStep = Math.max(2 * dpr, Math.round(3.5 * dpr));
-            const barW = Math.max(1.2 * dpr, barStep - 1.2 * dpr);
-            const peaks = wave.peaks;
-            const n = peaks.length;
-
-            for (let x = 0; x < w; x += barStep) {
-              const frac = startFrac + (x / w) * windowFrac;
-              if (frac < 0 || frac > 1) continue;
-
-              const idxF = frac * (n - 1);
-              const i0 = Math.floor(idxF);
-              const i1 = Math.min(n - 1, i0 + 1);
-              const t = idxF - i0;
-              const peak = (peaks[i0] * (1 - t) + peaks[i1] * t) / 255;
-
-              const barH = Math.max(2 * dpr, peak * h * 0.44);
-              const isPast = frac < pos;
-              ctx.fillStyle = isPast ? accentDim : accent;
-              ctx.fillRect(x, midY - barH, barW, barH * 2);
-            }
           } else {
-            // Subtle empty state label
-            ctx.fillStyle = 'rgba(255,255,255,0.22)';
+            ctx.fillStyle = 'rgba(255,255,255,0.06)';
+            ctx.fillRect(0, midY - 0.5 * dpr, w, 1 * dpr);
+            ctx.fillStyle = 'rgba(255,255,255,0.26)';
             ctx.font = `${Math.round(12 * dpr)}px ui-monospace, SFMono-Regular, monospace`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(
-              track?.title ? 'Analyzing track waveform...' : `Load a song on Deck ${deck} in VirtualDJ`,
+              track?.title ? 'Analyzing 3-band HD waveform...' : `Load a song on Deck ${deck} in VirtualDJ`,
               w / 2,
               midY
             );
           }
 
-          // Center crisp playhead needle
-          const centerX = w * 0.5;
-          ctx.fillStyle = accentSoft;
-          ctx.fillRect(centerX - 6 * dpr, 0, 12 * dpr, h);
+          // Center crisp playhead needle + tiny marker triangle
+          const cx = w * 0.5;
+          ctx.fillStyle = 'rgba(255,255,255,0.12)';
+          ctx.fillRect(cx - 4 * dpr, 0, 8 * dpr, h);
           ctx.fillStyle = '#ffffff';
-          ctx.fillRect(centerX - 1 * dpr, 0, 2 * dpr, h);
+          ctx.fillRect(cx - 1.2 * dpr, 0, 2.4 * dpr, h);
         }
       }
 
-      // Draw Full-Song Overview Waveform
+      // Draw Full-Song 3-Band Overview Waveform
       if (overCanvas) {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const rect = overCanvas.getBoundingClientRect();
@@ -218,17 +276,15 @@ export function WaveformView({
           const midY = h * 0.5;
 
           if (wave && wave.peaks.length > 0) {
-            const peaks = wave.peaks;
-            const n = peaks.length;
-            const barStep = Math.max(1 * dpr, w / 260);
-            for (let x = 0; x < w; x += barStep) {
-              const frac = x / w;
-              const idx = Math.min(n - 1, Math.floor(frac * n));
-              const peak = peaks[idx] / 255;
-              const barH = Math.max(1 * dpr, peak * h * 0.42);
-              ctx.fillStyle = frac < pos ? accentDim : accent;
-              ctx.fillRect(x, midY - barH, Math.max(1 * dpr, barStep * 0.72), barH * 2);
-            }
+            const lowArr = wave.low && wave.low.length > 1 ? wave.low : wave.peaks;
+            const midArr = wave.mid && wave.mid.length > 1 ? wave.mid : wave.peaks;
+            const step = Math.max(1.5 * dpr, 2);
+            drawBandSilhouette(ctx, lowArr, 0, 1, w, h, 0.44, bassColor, step);
+            drawBandSilhouette(ctx, midArr, 0, 1, w, h, 0.32, midColor, step);
+
+            // Played veil
+            ctx.fillStyle = 'rgba(0,0,0,0.34)';
+            ctx.fillRect(0, 0, pos * w, h);
           } else {
             ctx.fillStyle = 'rgba(255,255,255,0.06)';
             ctx.fillRect(0, midY - 0.5 * dpr, w, 1 * dpr);
@@ -274,11 +330,65 @@ export function WaveformView({
 
     rafId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafId);
-  }, [feedbackRef]);
+  }, [feedbackRef, isPhoneMode]);
 
   const pulseNote = (note: number) => {
     sendNoteOn(1, note, 127);
     window.setTimeout(() => sendNoteOff(1, note, 0), 90);
+  };
+
+  // Interactive swipe/drag on the zoomed waveform scrubs/controls the deck in VirtualDJ!
+  const onWavePointerDown = (deck: 1 | 2, e: React.PointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    scrubRef.current = {
+      deck,
+      pointerId: e.pointerId,
+      lastX: e.clientX,
+      accum: 0,
+    };
+    sendNoteOn(1, deck === 1 ? 10 : 20, 127);
+  };
+
+  const onWavePointerMove = (deck: 1 | 2, e: React.PointerEvent<HTMLDivElement>) => {
+    const s = scrubRef.current;
+    if (s.deck !== deck || s.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+
+    const dx = e.clientX - s.lastX;
+    s.lastX = e.clientX;
+    // Dragging wave LEFT moves song FORWARD (+); dragging RIGHT rewinds (-)
+    s.accum += -dx * 0.28;
+
+    const wholeSteps = Math.trunc(s.accum);
+    if (wholeSteps !== 0) {
+      s.accum -= wholeSteps;
+      const clamped = Math.max(-16, Math.min(16, wholeSteps));
+      sendCC(1, deck === 1 ? 10 : 20, 64 + clamped);
+
+      // Instant local visual playhead shift so scrubbing feels buttery tight
+      const wave = feedbackRef.current.waveforms[deck];
+      if (wave && wave.durationSeconds > 0) {
+        const deltaSec = (clamped / 128) * 1.8;
+        smoothPosRef.current[deck] = Math.max(
+          0,
+          Math.min(1, smoothPosRef.current[deck] + deltaSec / wave.durationSeconds)
+        );
+      }
+    }
+  };
+
+  const onWavePointerUp = (deck: 1 | 2, e: React.PointerEvent<HTMLDivElement>) => {
+    const s = scrubRef.current;
+    if (s.deck !== deck || s.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // Ignore
+    }
+    sendNoteOff(1, deck === 1 ? 10 : 20, 0);
+    scrubRef.current = { deck: null, pointerId: null, lastX: 0, accum: 0 };
   };
 
   const renderDeckLane = (deck: 1 | 2) => {
@@ -291,10 +401,10 @@ export function WaveformView({
       <section
         className={`relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-[#06070a] ${
           isCyan ? 'border-cyan-500/20' : 'border-violet-500/20'
-        } ${isPhoneMode ? 'p-2' : 'p-3.5'}`}
+        } ${isPhoneMode ? 'p-2' : 'p-3'}`}
       >
         {/* Deck Header Row */}
-        <div className="mb-2 flex items-center justify-between gap-3">
+        <div className="mb-1.5 flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5">
             <span
               className={`shrink-0 rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider ${
@@ -360,18 +470,25 @@ export function WaveformView({
           </div>
         </div>
 
-        {/* Zoomed Scrolling Real Waveform */}
-        <div className="relative min-h-0 flex-1 overflow-hidden rounded-xl border border-white/[0.06] bg-black/70">
+        {/* Interactive Zoomed 3-Band Waveform (Drag/Swipe to Scratch & Control!) */}
+        <div
+          className="relative min-h-0 flex-1 cursor-grab touch-none overflow-hidden rounded-xl border border-white/[0.07] bg-[#080a0d] active:cursor-grabbing"
+          onPointerDown={(e) => onWavePointerDown(deck, e)}
+          onPointerMove={(e) => onWavePointerMove(deck, e)}
+          onPointerUp={(e) => onWavePointerUp(deck, e)}
+          onPointerCancel={(e) => onWavePointerUp(deck, e)}
+          title={`Drag or swipe to scratch / beatmatch Deck ${deck}`}
+        >
           <canvas
             ref={isCyan ? zoomCanvas1Ref : zoomCanvas2Ref}
-            className="h-full w-full"
+            className="pointer-events-none h-full w-full"
           />
         </div>
 
-        {/* Full-Track Overview Waveform */}
+        {/* Full-Track 3-Band Overview Waveform */}
         <div
-          className={`mt-2 shrink-0 overflow-hidden rounded-lg border border-white/[0.06] bg-black/60 ${
-            isPhoneMode ? 'h-7' : 'h-10'
+          className={`mt-1.5 shrink-0 overflow-hidden rounded-lg border border-white/[0.06] bg-black/70 ${
+            isPhoneMode ? 'h-6' : 'h-9'
           }`}
         >
           <canvas
@@ -386,7 +503,7 @@ export function WaveformView({
   return (
     <div
       className={`flex h-full min-h-0 w-full flex-col ${
-        isPhoneMode ? 'gap-2 px-1 py-0.5' : 'gap-3 px-6 py-2'
+        isPhoneMode ? 'gap-1.5 px-7 py-0.5' : 'gap-2.5 px-9 py-1.5'
       }`}
     >
       {renderDeckLane(1)}

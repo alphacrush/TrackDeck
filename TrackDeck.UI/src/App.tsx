@@ -380,9 +380,9 @@ export function App() {
               return;
             }
             const t = e.touches[0];
-            // On the Controller page, allow swipes starting from the far left/right 44px edge (or anywhere on Waveforms page)
-            const nearEdge = t.clientX < 44 || t.clientX > window.innerWidth - 44;
-            if (activePage === 1 || nearEdge) {
+            // Allow page swipe only from the far left/right 32px edges so waveform dragging always scrubs the song
+            const nearEdge = t.clientX < 32 || t.clientX > window.innerWidth - 32;
+            if (nearEdge) {
               swipeStartRef.current = { x: t.clientX, y: t.clientY, active: true };
             } else {
               swipeStartRef.current.active = false;
@@ -425,6 +425,7 @@ export function App() {
                 isPhoneMode
                 sendNoteOn={sendNoteOn}
                 sendNoteOff={sendNoteOff}
+                sendCC={sendCC}
               />
             </div>
           </div>
@@ -526,6 +527,7 @@ export function App() {
                   feedbackRef={feedbackRef}
                   sendNoteOn={sendNoteOn}
                   sendNoteOff={sendNoteOff}
+                  sendCC={sendCC}
                 />
               </div>
             </div>

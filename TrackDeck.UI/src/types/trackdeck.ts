@@ -104,6 +104,9 @@ export interface WaveformDataEvent {
   title: string;
   durationSeconds: number;
   peaks: number[];
+  low: number[];
+  mid: number[];
+  high: number[];
   timestamp: number;
 }
 
@@ -111,6 +114,9 @@ export interface DeckWaveformState {
   title: string;
   durationSeconds: number;
   peaks: number[];
+  low: number[];
+  mid: number[];
+  high: number[];
   updatedAt: number;
 }
 

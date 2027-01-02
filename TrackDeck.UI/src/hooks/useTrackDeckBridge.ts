@@ -405,6 +405,9 @@ export function useTrackDeckBridge() {
               title: payload.title,
               durationSeconds: payload.durationSeconds,
               peaks: payload.peaks,
+              low: payload.low ?? payload.peaks,
+              mid: payload.mid ?? payload.peaks,
+              high: payload.high ?? [],
               updatedAt: performance.now(),
             };
           }

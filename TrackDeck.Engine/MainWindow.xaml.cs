@@ -750,7 +750,16 @@ public partial class MainWindow : Window
 
         if (string.IsNullOrWhiteSpace(filePath))
         {
-            var empty = new WaveformDataMessage("waveformData", deck, title ?? string.Empty, 0, Array.Empty<int>(), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            var empty = new WaveformDataMessage(
+                "waveformData",
+                deck,
+                title ?? string.Empty,
+                0,
+                Array.Empty<int>(),
+                Array.Empty<int>(),
+                Array.Empty<int>(),
+                Array.Empty<int>(),
+                DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
             if (deck == 1) _lastWave1 = null;
             else _lastWave2 = null;
             PostJson(empty);
