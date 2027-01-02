@@ -390,6 +390,7 @@ public partial class MainWindow : Window
             core.Settings.AreDefaultContextMenusEnabled = false;
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.IsZoomControlEnabled = false;
+            core.Settings.IsPinchZoomEnabled = false;
 #if DEBUG
             core.Settings.AreDevToolsEnabled = true;
 #else

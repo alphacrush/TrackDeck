@@ -222,6 +222,17 @@ export function App() {
     }
   };
 
+  // Prevent Windows touchpad pinch-to-zoom from zooming the whole app UI
+  useEffect(() => {
+    const blockPinchZoom = (e: WheelEvent) => {
+      if (e.ctrlKey) {
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('wheel', blockPinchZoom, { passive: false });
+    return () => window.removeEventListener('wheel', blockPinchZoom);
+  }, []);
+
   // Sync floating HUD overlay blueprint with the active page (Controller vs Waveforms)
   useEffect(() => {
     if (!isPhoneMode) {
