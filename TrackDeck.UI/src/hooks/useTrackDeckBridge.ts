@@ -398,16 +398,23 @@ export function useTrackDeckBridge() {
 
         case 'waveformData': {
           const deck = payload.deck === 2 ? 2 : 1;
-          if (!payload.peaks || payload.peaks.length === 0 || payload.durationSeconds <= 0) {
+          if (!payload.lowB64 || payload.durationSeconds <= 0) {
             feedbackRef.current.waveforms[deck] = null;
           } else {
+            const decodeB64 = (b64: string): Uint8Array => {
+              if (!b64) return new Uint8Array(0);
+              const bin = atob(b64);
+              const out = new Uint8Array(bin.length);
+              for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+              return out;
+            };
             feedbackRef.current.waveforms[deck] = {
               title: payload.title,
               durationSeconds: payload.durationSeconds,
-              peaks: payload.peaks,
-              low: payload.low ?? payload.peaks,
-              mid: payload.mid ?? payload.peaks,
-              high: payload.high ?? [],
+              firstBeatSec: payload.firstBeatSec ?? 0,
+              low: decodeB64(payload.lowB64),
+              mid: decodeB64(payload.midB64),
+              high: decodeB64(payload.highB64),
               updatedAt: performance.now(),
             };
           }

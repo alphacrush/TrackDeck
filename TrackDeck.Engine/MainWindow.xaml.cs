@@ -760,8 +760,8 @@ public partial class MainWindow : Window
                     PostJson(emptyTrack);
                     BroadcastToPhones(emptyTrack);
 
-                    var emptyW1 = new WaveformDataMessage("waveformData", 1, string.Empty, 0, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>(), now);
-                    var emptyW2 = new WaveformDataMessage("waveformData", 2, string.Empty, 0, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>(), now);
+                    var emptyW1 = new WaveformDataMessage("waveformData", 1, string.Empty, 0, 0, 0, string.Empty, string.Empty, string.Empty, now);
+                    var emptyW2 = new WaveformDataMessage("waveformData", 2, string.Empty, 0, 0, 0, string.Empty, string.Empty, string.Empty, now);
                     PostJson(emptyW1);
                     BroadcastToPhones(emptyW1);
                     PostJson(emptyW2);
@@ -810,10 +810,11 @@ public partial class MainWindow : Window
                 deck,
                 title ?? string.Empty,
                 0,
-                Array.Empty<int>(),
-                Array.Empty<int>(),
-                Array.Empty<int>(),
-                Array.Empty<int>(),
+                0,
+                0,
+                string.Empty,
+                string.Empty,
+                string.Empty,
                 DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
             if (deck == 1) _lastWave1 = null;
             else _lastWave2 = null;

@@ -21,7 +21,7 @@ function formatTime(sec: number): string {
 
 function drawBandSilhouette(
   ctx: CanvasRenderingContext2D,
-  arr: number[],
+  arr: Uint8Array,
   startFrac: number,
   windowFrac: number,
   w: number,
@@ -39,7 +39,9 @@ function drawBandSilhouette(
   const nMinus1 = n - 1;
 
   ctx.beginPath();
-  // Top half left -> right (zero array allocations for locked 60/120fps!)
+  // Smooth top contour left -> right (zero allocations, quadratic smoothing for rounded VirtualDJ ripples!)
+  let prevX = 0;
+  let prevY = midY;
   let started = false;
   for (let x = 0; x <= w; x += pixelStep) {
     const frac = startFrac + x * invW;
@@ -53,14 +55,19 @@ function drawBandSilhouette(
       halfH = val * maxHalfH;
       if (halfH < 0.5) halfH = 0.5;
     }
+    const y = midY - halfH;
     if (!started) {
-      ctx.moveTo(x, midY - halfH);
+      ctx.moveTo(x, y);
       started = true;
     } else {
-      ctx.lineTo(x, midY - halfH);
+      ctx.quadraticCurveTo(prevX, prevY, (prevX + x) * 0.5, (prevY + y) * 0.5);
     }
+    prevX = x;
+    prevY = y;
   }
-  // Bottom half right -> left
+  ctx.lineTo(prevX, prevY);
+
+  // Smooth bottom contour right -> left
   for (let x = w - (w % pixelStep); x >= 0; x -= pixelStep) {
     const frac = startFrac + x * invW;
     let halfH = 0;
@@ -73,8 +80,12 @@ function drawBandSilhouette(
       halfH = val * maxHalfH;
       if (halfH < 0.5) halfH = 0.5;
     }
-    ctx.lineTo(x, midY + halfH);
+    const y = midY + halfH;
+    ctx.quadraticCurveTo(prevX, prevY, (prevX + x) * 0.5, (prevY + y) * 0.5);
+    prevX = x;
+    prevY = y;
   }
+  ctx.lineTo(prevX, prevY);
   ctx.closePath();
   ctx.fillStyle = fillStyle;
   ctx.fill();
@@ -82,7 +93,7 @@ function drawBandSilhouette(
 
 function drawHighTransients(
   ctx: CanvasRenderingContext2D,
-  arr: number[],
+  arr: Uint8Array,
   startFrac: number,
   windowFrac: number,
   w: number,
@@ -96,19 +107,20 @@ function drawHighTransients(
 
   const midY = h * 0.5;
   const maxHalfH = h * maxAmpFrac;
-  // Gate out continuous low-level hiss/mids so ONLY real crisp hi-hats, claps, & snares pop
   const threshold = 0.34;
+  const invW = windowFrac / w;
+  const nMinus1 = n - 1;
 
   ctx.fillStyle = fillStyle;
   for (let x = 0; x <= w; x += pixelStep) {
-    const frac = startFrac + (x / w) * windowFrac;
+    const frac = startFrac + x * invW;
     if (frac < 0 || frac > 1) continue;
 
-    const idxF = frac * (n - 1);
-    const i0 = Math.floor(idxF);
-    const i1 = Math.min(n - 1, i0 + 1);
+    const idxF = frac * nMinus1;
+    const i0 = idxF | 0;
+    const i1 = i0 < nMinus1 ? i0 + 1 : nMinus1;
     const t = idxF - i0;
-    const raw = (arr[i0] * (1 - t) + arr[i1] * t) / 255;
+    const raw = (arr[i0] + (arr[i1] - arr[i0]) * t) * (1 / 255);
     if (raw <= threshold) continue;
 
     const norm = (raw - threshold) / (1 - threshold);
@@ -323,7 +335,7 @@ export function WaveformView({
           ctx.clearRect(0, 0, w, h);
           const midY = h * 0.5;
 
-          if (wave && wave.peaks.length > 0 && wave.durationSeconds > 0) {
+          if (wave && wave.low.length > 0 && wave.durationSeconds > 0) {
             // User-controllable zoom window (1.5s VirtualDJ max zoom -> full song overview)
             const currentZoomSec = windowSecRef.current;
             const windowFrac =
@@ -333,14 +345,12 @@ export function WaveformView({
             const startFrac = windowFrac >= 1 ? 0 : pos - windowFrac / 2;
             const endFrac = windowFrac >= 1 ? 1 : pos + windowFrac / 2;
 
-            const lowArr = wave.low && wave.low.length > 1 ? wave.low : wave.peaks;
-            const midArr = wave.mid && wave.mid.length > 1 ? wave.mid : wave.peaks;
-            const highArr = wave.high && wave.high.length > 1 ? wave.high : [];
+            const lowArr = wave.low;
+            const midArr = wave.mid.length > 1 ? wave.mid : wave.low;
+            const highArr = wave.high;
             const pxStep = Math.max(2, Math.round(2.5 * dpr));
 
-            // 1. Subtle dimmed past tint overlay
-            // 2. Layered Bass -> Mid continuous body, then gated crisp High transient spikes ONLY
-            // (matches VirtualDJ's clean look — no continuous white ribbon across the track!)
+            // 1. Layered Bass -> Mid smooth rounded body, then gated crisp High transient spikes ONLY
             drawBandSilhouette(ctx, lowArr, startFrac, windowFrac, w, h, 0.41, bassColor, pxStep);
             drawBandSilhouette(ctx, midArr, startFrac, windowFrac, w, h, 0.33, midColor, pxStep);
             if (highArr.length > 1) {
@@ -351,20 +361,22 @@ export function WaveformView({
             ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
             ctx.fillRect(0, 0, w * 0.5, h);
 
-            // Beat grid lines & colored downbeat squares (hide micro-ticks when zoomed far out)
+            // Beat grid lines & colored downbeat squares anchored to detected firstBeatSec!
             if (bpm && bpm > 40 && windowSecRef.current <= 140) {
               const secPerBeat = 60 / bpm;
+              const phase = wave.firstBeatSec || 0;
               const startSec = Math.max(0, startFrac * wave.durationSeconds);
               const endSec = Math.min(wave.durationSeconds, endFrac * wave.durationSeconds);
-              const firstBeat = Math.floor(startSec / secPerBeat);
-              const lastBeat = Math.ceil(endSec / secPerBeat);
+              const firstBeat = Math.floor((startSec - phase) / secPerBeat);
+              const lastBeat = Math.ceil((endSec - phase) / secPerBeat);
               const showSingleBeats = windowSecRef.current <= 40;
 
               for (let b = firstBeat; b <= lastBeat; b++) {
-                const isBar = b % 4 === 0;
+                const isBar = ((b % 4) + 4) % 4 === 0;
                 if (!isBar && !showSingleBeats) continue;
 
-                const beatSec = b * secPerBeat;
+                const beatSec = phase + b * secPerBeat;
+                if (beatSec < 0 || beatSec > wave.durationSeconds) continue;
                 const beatFrac = beatSec / wave.durationSeconds;
                 const x = ((beatFrac - startFrac) / windowFrac) * w;
                 if (x < 0 || x > w) continue;
@@ -420,10 +432,10 @@ export function WaveformView({
           ctx.clearRect(0, 0, w, h);
           const midY = h * 0.5;
 
-          if (wave && wave.peaks.length > 0) {
-            const lowArr = wave.low && wave.low.length > 1 ? wave.low : wave.peaks;
-            const midArr = wave.mid && wave.mid.length > 1 ? wave.mid : wave.peaks;
-            const step = Math.max(1.5 * dpr, 2);
+          if (wave && wave.low.length > 0) {
+            const lowArr = wave.low;
+            const midArr = wave.mid.length > 1 ? wave.mid : wave.low;
+            const step = Math.max(2, Math.round(2.5 * dpr));
             drawBandSilhouette(ctx, lowArr, 0, 1, w, h, 0.44, bassColor, step);
             drawBandSilhouette(ctx, midArr, 0, 1, w, h, 0.32, midColor, step);
 

@@ -6,13 +6,13 @@ using TrackDeck.Engine.Bridge;
 namespace TrackDeck.Engine.Audio;
 
 /// <summary>
-/// Extracts HD 3-band (Low / Mid / High) amplitude waveforms from local audio files
-/// using NAudio and fast 1-pole IIR crossover filters (~220 Hz and ~2.4 kHz).
-/// Cached in memory by (filePath, lastWriteUtc) so reloading tracks is instant.
+/// Extracts ultra-HD 3-band (Low / Mid / High) waveforms (10,000 buckets, Base64 Uint8)
+/// from local audio files using NAudio and fast 1-pole IIR crossover filters (~200 Hz / ~2.2 kHz).
+/// Also estimates the first beat onset so beatgrid markers line up with real kicks.
 /// </summary>
 public sealed class WaveformExtractor
 {
-    public const int DefaultBuckets = 3600;
+    public const int DefaultBuckets = 10000;
 
     private readonly ConcurrentDictionary<string, WaveformDataMessage> _cache = new(StringComparer.OrdinalIgnoreCase);
 
@@ -25,7 +25,7 @@ public sealed class WaveformExtractor
         try { lastWriteUtc = File.GetLastWriteTimeUtc(filePath); }
         catch { return null; }
 
-        var cacheKey = $"{filePath}|{lastWriteUtc.Ticks}|3band-v2";
+        var cacheKey = $"{filePath}|{lastWriteUtc.Ticks}|hd10k-b64";
         if (_cache.TryGetValue(cacheKey, out var cached))
         {
             return cached with
@@ -50,29 +50,28 @@ public sealed class WaveformExtractor
             var framesPerBucket = Math.Max(1, (int)Math.Ceiling((double)totalFrames / bucketCount));
 
             // 1-pole IIR filter coefficients for clean DJ 3-band split
-            // Low: < 200 Hz | Mid: 200–2200 Hz | High: > 2200 Hz
+            // Low: < 190 Hz | Mid: 190–2400 Hz | High: > 2400 Hz
             var dt = 1.0f / sampleRate;
-            var rcLow = 1.0f / (2.0f * MathF.PI * 200.0f);
+            var rcLow = 1.0f / (2.0f * MathF.PI * 190.0f);
             var alphaLow = dt / (rcLow + dt);
 
-            var rcHigh = 1.0f / (2.0f * MathF.PI * 2200.0f);
+            var rcHigh = 1.0f / (2.0f * MathF.PI * 2400.0f);
             var alphaHigh = dt / (rcHigh + dt);
 
             var lowLp = 0f;
             var midLp = 0f;
 
-            var rawFull = new float[bucketCount];
             var rawLow = new float[bucketCount];
             var rawMid = new float[bucketCount];
             var rawHigh = new float[bucketCount];
 
-            var bufferFrames = Math.Max(1024, Math.Min(16384, framesPerBucket));
+            var bufferFrames = Math.Max(1024, Math.Min(16384, framesPerBucket * 4));
             var buffer = new float[bufferFrames * channels];
 
             var bucketIdx = 0;
             var framesInBucket = 0;
-            float bFull = 0f, bLow = 0f, bMid = 0f, bHigh = 0f;
-            float maxFull = 0.0001f, maxLow = 0.0001f, maxMid = 0.0001f, maxHigh = 0.0001f;
+            float bLow = 0f, bMid = 0f, bHigh = 0f;
+            float maxLow = 0.0001f, maxMid = 0.0001f, maxHigh = 0.0001f;
 
             while (bucketIdx < bucketCount)
             {
@@ -89,16 +88,13 @@ public sealed class WaveformExtractor
                         mono += buffer[offset + c];
                     mono /= channels;
 
-                    // 3-band split
                     lowLp += alphaLow * (mono - lowLp);
                     midLp += alphaHigh * (mono - midLp);
 
                     var low = Math.Abs(lowLp);
                     var mid = Math.Abs(midLp - lowLp);
                     var high = Math.Abs(mono - midLp);
-                    var full = Math.Abs(mono);
 
-                    if (full > bFull) bFull = full;
                     if (low > bLow) bLow = low;
                     if (mid > bMid) bMid = mid;
                     if (high > bHigh) bHigh = high;
@@ -106,19 +102,17 @@ public sealed class WaveformExtractor
                     framesInBucket++;
                     if (framesInBucket >= framesPerBucket)
                     {
-                        rawFull[bucketIdx] = bFull;
                         rawLow[bucketIdx] = bLow;
                         rawMid[bucketIdx] = bMid;
                         rawHigh[bucketIdx] = bHigh;
 
-                        if (bFull > maxFull) maxFull = bFull;
                         if (bLow > maxLow) maxLow = bLow;
                         if (bMid > maxMid) maxMid = bMid;
                         if (bHigh > maxHigh) maxHigh = bHigh;
 
                         bucketIdx++;
                         framesInBucket = 0;
-                        bFull = bLow = bMid = bHigh = 0f;
+                        bLow = bMid = bHigh = 0f;
                         if (bucketIdx >= bucketCount)
                             break;
                     }
@@ -127,28 +121,38 @@ public sealed class WaveformExtractor
 
             if (bucketIdx < bucketCount && framesInBucket > 0)
             {
-                rawFull[bucketIdx] = bFull;
                 rawLow[bucketIdx] = bLow;
                 rawMid[bucketIdx] = bMid;
                 rawHigh[bucketIdx] = bHigh;
-                if (bFull > maxFull) maxFull = bFull;
                 if (bLow > maxLow) maxLow = bLow;
                 if (bMid > maxMid) maxMid = bMid;
                 if (bHigh > maxHigh) maxHigh = bHigh;
             }
 
-            var peaks = new int[bucketCount];
-            var qLow = new int[bucketCount];
-            var qMid = new int[bucketCount];
-            var qHigh = new int[bucketCount];
+            var qLow = new byte[bucketCount];
+            var qMid = new byte[bucketCount];
+            var qHigh = new byte[bucketCount];
+
+            // Also detect first real kick/energy onset (first 25s) so beatgrid aligns better
+            var firstBeatSec = 0.0;
+            var searchLimit = Math.Min(bucketCount, (int)(bucketCount * Math.Min(1.0, 25.0 / durationSeconds)));
+            var foundOnset = false;
 
             for (var i = 0; i < bucketCount; i++)
             {
-                peaks[i] = (int)Math.Round(Math.Pow(Math.Clamp(rawFull[i] / maxFull, 0f, 1f), 0.85) * 255.0);
-                qLow[i] = (int)Math.Round(Math.Pow(Math.Clamp(rawLow[i] / maxLow, 0f, 1f), 0.80) * 255.0);
-                qMid[i] = (int)Math.Round(Math.Pow(Math.Clamp(rawMid[i] / maxMid, 0f, 1f), 0.90) * 255.0);
-                // Slightly sharpen highs so snares / hi-hats spike cleanly like VirtualDJ
-                qHigh[i] = (int)Math.Round(Math.Pow(Math.Clamp(rawHigh[i] / maxHigh, 0f, 1f), 1.15) * 255.0);
+                var lNorm = Math.Clamp(rawLow[i] / maxLow, 0f, 1f);
+                var mNorm = Math.Clamp(rawMid[i] / maxMid, 0f, 1f);
+                var hNorm = Math.Clamp(rawHigh[i] / maxHigh, 0f, 1f);
+
+                if (!foundOnset && i < searchLimit && lNorm > 0.48f)
+                {
+                    firstBeatSec = (i / (double)bucketCount) * durationSeconds;
+                    foundOnset = true;
+                }
+
+                qLow[i] = (byte)Math.Round(Math.Pow(lNorm, 0.80) * 255.0);
+                qMid[i] = (byte)Math.Round(Math.Pow(mNorm, 0.88) * 255.0);
+                qHigh[i] = (byte)Math.Round(Math.Pow(hNorm, 1.15) * 255.0);
             }
 
             var result = new WaveformDataMessage(
@@ -156,13 +160,14 @@ public sealed class WaveformExtractor
                 deck,
                 title ?? Path.GetFileNameWithoutExtension(filePath),
                 Math.Round(durationSeconds, 2),
-                peaks,
-                qLow,
-                qMid,
-                qHigh,
+                Math.Round(firstBeatSec, 3),
+                bucketCount,
+                Convert.ToBase64String(qLow),
+                Convert.ToBase64String(qMid),
+                Convert.ToBase64String(qHigh),
                 DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
 
-            if (_cache.Count > 24)
+            if (_cache.Count > 16)
                 _cache.Clear();
 
             _cache[cacheKey] = result;

@@ -77,10 +77,11 @@ public sealed record WaveformDataMessage(
     [property: JsonPropertyName("deck")] int Deck,
     [property: JsonPropertyName("title")] string Title,
     [property: JsonPropertyName("durationSeconds")] double DurationSeconds,
-    [property: JsonPropertyName("peaks")] int[] Peaks,
-    [property: JsonPropertyName("low")] int[] Low,
-    [property: JsonPropertyName("mid")] int[] Mid,
-    [property: JsonPropertyName("high")] int[] High,
+    [property: JsonPropertyName("firstBeatSec")] double FirstBeatSec,
+    [property: JsonPropertyName("bucketCount")] int BucketCount,
+    [property: JsonPropertyName("lowB64")] string LowB64,
+    [property: JsonPropertyName("midB64")] string MidB64,
+    [property: JsonPropertyName("highB64")] string HighB64,
     [property: JsonPropertyName("timestamp")] long Timestamp
 );
 

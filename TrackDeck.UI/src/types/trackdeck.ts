@@ -103,20 +103,21 @@ export interface WaveformDataEvent {
   deck: 1 | 2;
   title: string;
   durationSeconds: number;
-  peaks: number[];
-  low: number[];
-  mid: number[];
-  high: number[];
+  firstBeatSec: number;
+  bucketCount: number;
+  lowB64: string;
+  midB64: string;
+  highB64: string;
   timestamp: number;
 }
 
 export interface DeckWaveformState {
   title: string;
   durationSeconds: number;
-  peaks: number[];
-  low: number[];
-  mid: number[];
-  high: number[];
+  firstBeatSec: number;
+  low: Uint8Array;
+  mid: Uint8Array;
+  high: Uint8Array;
   updatedAt: number;
 }
 
