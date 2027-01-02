@@ -155,8 +155,9 @@ export function WelcomeGuideModal({
                 <kbd className="rounded border border-white/15 bg-white/[0.08] px-1.5 py-0.5 font-mono text-[10px] text-white">
                   Ctrl+Shift+H
                 </kbd>{' '}
-                or click <strong className="text-zinc-200">HUD</strong> in the top bar to show or
-                hide a see-through finger guide over VirtualDJ while locked.
+                or click <strong className="text-zinc-200">HUD</strong> to show/hide the click-through
+                guide — switches automatically between Controller and Waveforms! Adjust{' '}
+                <strong className="text-zinc-200">HUD Opacity (0%–100%)</strong> in Settings.
               </p>
             </div>
 
@@ -237,10 +238,51 @@ export function WelcomeGuideModal({
                   <strong className="text-zinc-200">Settings Hub:</strong> Switch{' '}
                   <strong className="text-zinc-200">Club Mix / Scratch</strong> presets, tune Jog &amp;
                   Knob sensitivity, change Crossfader curve, pin{' '}
-                  <strong className="text-zinc-200">Always-on-Top</strong>, adjust opacity, or
-                  switch between <strong className="text-zinc-200">Deck</strong> and{' '}
-                  <strong className="text-zinc-200">Raw</strong> touchpad views.
+                  <strong className="text-zinc-200">Always-on-Top</strong>, adjust{' '}
+                  <strong className="text-zinc-200">Window &amp; HUD Opacity (0%–100%)</strong>, check
+                  for updates (cyan dot alerts you when a new version is ready), or switch between{' '}
+                  <strong className="text-zinc-200">Deck</strong> and{' '}
+                  <strong className="text-zinc-200">Raw</strong> views.
                 </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Section 5: Live 3-Band HD Waveforms */}
+          <div className="rounded-xl border border-violet-500/20 bg-violet-500/[0.04] p-3.5">
+            <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-violet-200">
+              <Disc3 className="h-3.5 w-3.5" />
+              <span>5. Live 3-Band HD Waveforms &amp; Gestures</span>
+            </div>
+            <div className="grid gap-2 text-[11px] sm:grid-cols-2">
+              <div className="text-zinc-400">
+                <strong className="text-zinc-200">Switch Pages:</strong> On laptop,{' '}
+                <strong className="text-zinc-200">2-finger swipe Left/Right</strong> (while locked),
+                click the <strong className="text-zinc-200">› / ‹</strong> edge buttons, or press{' '}
+                <kbd className="rounded border border-white/15 bg-white/[0.08] px-1 py-0.5 font-mono text-[10px] text-white">
+                  ←
+                </kbd>{' '}
+                <kbd className="rounded border border-white/15 bg-white/[0.08] px-1 py-0.5 font-mono text-[10px] text-white">
+                  →
+                </kbd>
+                . On phone, swipe from the edge or tap <strong className="text-zinc-200">› / ‹</strong>.
+              </div>
+              <div className="text-zinc-400">
+                <strong className="text-zinc-200">Scrub &amp; Free Spin:</strong> Drag directly on
+                either zoomed wave (or <strong className="text-zinc-200">1 finger top/bottom half</strong>{' '}
+                on the locked touchpad) to scratch Deck 1 / Deck 2 — flick with{' '}
+                <strong className="text-zinc-200">Free Spin</strong> ON to coast paused or playing.
+              </div>
+              <div className="text-zinc-400">
+                <strong className="text-zinc-200">Zoom (1.5s ↔ FULL):</strong>{' '}
+                <strong className="text-zinc-200">2-finger pinch/spread</strong> on touchpad or phone,
+                scroll wheel on laptop, or use the bottom{' '}
+                <strong className="text-zinc-200">- / slider / + / Full</strong> bar.
+              </div>
+              <div className="text-zinc-400">
+                <strong className="text-zinc-200">Overview Seek Bar:</strong> Click or drag the white
+                playhead bar on either full-track overview wave to jump instantly in sync with
+                VirtualDJ.
               </div>
             </div>
           </div>

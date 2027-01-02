@@ -17,6 +17,17 @@
 
 ---
 
+## Live 3-Band HD Waveforms & Mirrored Sync
+
+<img src="docs/images/waveforms-showcase.png" alt="TrackDeck Live 3-Band HD Waveforms on Laptop and Phone" width="100%" />
+
+- **Real NAudio 3-Band Extraction (`10,000` buckets):** Extracts **Low**, **Mid**, and gated crisp **High** transient bursts from local audio files in the background — mirrored face-to-face (**Deck 1 Cyan** above **Deck 2 Violet**) on both Laptop and Phone.
+- **Flicker-Free Zoom (`1.5s ↔ FULL`):** Power-of-2 bucket-locked rendering with max-peak pooling, bottom `- / slider / + / Full` bar, mouse-wheel zoom, and **2-finger pinch-to-zoom** (with WebView2 browser zoom locked out).
+- **Direct Scrub, Free Spin & Overview Seek:** Drag either zoomed waveform (or **1 finger top/bottom half** on locked touchpad) to scratch with **Free Spin** inertia, or click/drag the full-track **overview bar** (`SEEK_1/2` on `CC 1/2`) to jump instantly in sync with VirtualDJ.
+- **Touchpad 2-Finger Page Swipe & Auto-Switching HUD:** **2-finger swipe Left/Right** switches between **Controller** and **Waveforms**, and the floating click-through HUD switches automatically with **`HUD Opacity (0%–100%)`** in Settings.
+
+---
+
 ## Interface & Control Breakdown
 
 <img src="docs/images/interface-breakdown.png" alt="TrackDeck Interface and Control Breakdown" width="100%" />
@@ -48,7 +59,7 @@
 5. Press **`Ctrl+Shift+L`** (or **Double Right-Click**) to lock the trackpad and start DJing. Press **`Ctrl+Shift+H`** anytime to toggle the floating **HUD** overlay, and press **`Esc`** to immediately release the cursor lock.
 
 > **Windows SmartScreen Note:** Because TrackDeck is an indie unsigned release, Windows may show **"Windows protected your PC / Unknown publisher"** when running `TrackDeck-Setup.exe`. Click **More info → Run anyway**.  
-> **SHA-256 (`TrackDeck-Setup.exe` v1.0.2):** `9DD4FC0234B5D01B357BD815BCB5336D90491B53D34866AF6D92F713317BD327`
+> **SHA-256 (`TrackDeck-Setup.exe` v1.1.0):** `7EAC804F69DF6623A7D082866D0150E44CB856C64C244A1E4F53CC9C74FA1979`
 
 ---
 
@@ -79,10 +90,11 @@ All inputs operate on **MIDI Channel 1** (`channel="0"` in VirtualDJ XML). Feedb
 | **Mixer Mode Switch** | EQ / Stems Toggle | `Note 70` (EQ) | `Note 71` (Stems) | Button |
 | **Channel & Master** | Channel Volume Faders | `CC 70` | `CC 71` | Fader |
 | | Crossfader | — | `CC 50` (Shared) | Fader |
+| | Overview Waveform Seek | `CC 1` | `CC 2` | Slider |
 | **Performance Pads** | Hot Cues `1–4` | `Notes 30–33` | `Notes 50–53` | Pad |
 | | Auto-Loops `1/2, 1, 4, 8` | `Notes 34–37` | `Notes 54–57` | Pad |
 | | Stem Mutes (`Vocal, Drums, Inst, Bass`) | `Notes 38–41` | `Notes 58–61` | Pad |
-| **Feedback (`<bar>`)** | Rotation / BPM / Loaded | `CC 60, 62, 93` | `CC 61, 63, 94` | Output |
+| **Feedback (`<bar>`)** | Rotation / BPM / Loaded / Position | `CC 60, 62, 93, 118` | `CC 61, 63, 94, 119` | Output |
 | | Isolated Stems (`Kick, HiHat, Instru, Bass`) | `CC 39, 37, 49, 44` | `CC 46, 47, 48, 59` | Output |
 
 ---
