@@ -253,18 +253,20 @@ export function WaveformView({
       }
 
       // 3. Phase-lock to VirtualDJ CC 118/119 whenever a real step transition arrives.
-      // VirtualDJ's <bar min="0" max="127"> rounds (pos * 127 + 0.5), so a forward tick k->k+1
-      // fires at (k + 0.5) / 127 — subtracting 0.5/127 eliminates the +0.8s "running ahead" offset!
+      // Never twitch backwards during normal forward playback (eliminates "go and come again" jitter).
       if (Math.abs(rawPos - lastSyncPosRef.current[deck]) > 0.0001) {
         const isStepForward = rawPos > lastSyncPosRef.current[deck] && rawPos - lastSyncPosRef.current[deck] < 0.02;
         const vdjTruePos = isStepForward ? Math.max(0, rawPos - 0.5 / 127) : rawPos;
         const err = vdjTruePos - smoothPosRef.current[deck];
         if (!ignoreFeedback && !isOverScrubbing) {
-          if (Math.abs(err) > 0.03 || lastSyncPosRef.current[deck] === 0 || duration <= 0) {
+          if (Math.abs(err) > 0.045 || lastSyncPosRef.current[deck] === 0 || duration <= 0) {
             smoothPosRef.current[deck] = vdjTruePos;
-          } else {
-            smoothPosRef.current[deck] += err * 0.3;
+          } else if (err > 0) {
+            smoothPosRef.current[deck] += err * 0.12;
+          } else if (!isPlaying) {
+            smoothPosRef.current[deck] += err * 0.18;
           }
+          // When playing forward and slightly ahead by <4.5%, let real time catch up smoothly instead of jumping backwards!
         }
         lastSyncPosRef.current[deck] = rawPos;
       }
@@ -626,111 +628,128 @@ export function WaveformView({
     const cueNote = isCyan ? 12 : 22;
     const syncNote = isCyan ? 13 : 23;
 
+    const headerRow = (
+      <div className={`${deck === 1 ? 'mb-1.5' : 'mt-1.5'} flex items-center justify-between gap-3`}>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span
+            className={`shrink-0 rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider ${
+              isCyan ? 'bg-cyan-500/15 text-cyan-300' : 'bg-violet-500/15 text-violet-300'
+            }`}
+          >
+            Deck {deck}
+          </span>
+          <div className="min-w-0">
+            <div
+              ref={isCyan ? title1Ref : title2Ref}
+              className={`truncate font-semibold tracking-tight text-white ${
+                isPhoneMode ? 'text-xs' : 'text-sm'
+              }`}
+            >
+              Deck {deck} — Empty
+            </div>
+            <div
+              ref={isCyan ? meta1Ref : meta2Ref}
+              className="truncate font-mono text-[10px] text-zinc-400"
+            >
+              --.-- BPM
+            </div>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
+          <div
+            ref={isCyan ? time1Ref : time2Ref}
+            className="hidden font-mono text-[11px] tabular-nums text-zinc-300 sm:block"
+          >
+            --:-- / --:--
+          </div>
+
+          <button
+            ref={isCyan ? playBtn1Ref : playBtn2Ref}
+            type="button"
+            onClick={() => pulseNote(playNote)}
+            data-active="0"
+            className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-zinc-300 transition hover:bg-white/[0.1] data-[active=1]:border-emerald-400/60 data-[active=1]:bg-emerald-500/20 data-[active=1]:text-emerald-300"
+            title={`Play / Pause Deck ${deck}`}
+          >
+            <Play className="h-3.5 w-3.5 fill-current" />
+          </button>
+          <button
+            type="button"
+            onClick={() => pulseNote(cueNote)}
+            className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-zinc-300 transition hover:border-amber-400/50 hover:bg-amber-500/20 hover:text-amber-300"
+            title={`Cue Deck ${deck}`}
+          >
+            <SkipBack className="h-3.5 w-3.5" />
+          </button>
+          <button
+            ref={isCyan ? syncBtn1Ref : syncBtn2Ref}
+            type="button"
+            onClick={() => pulseNote(syncNote)}
+            data-active="0"
+            className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-zinc-300 transition hover:bg-white/[0.1] data-[active=1]:border-cyan-400/60 data-[active=1]:bg-cyan-500/20 data-[active=1]:text-cyan-200"
+            title={`Sync Deck ${deck}`}
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+    );
+
+    const overviewBar = (
+      <div
+        className={`${deck === 1 ? 'mb-1.5' : 'mt-1.5'} shrink-0 cursor-pointer touch-none overflow-hidden rounded-lg border border-white/[0.08] bg-black/70 transition hover:border-white/25 ${
+          isPhoneMode ? 'h-7' : 'h-10'
+        }`}
+        onPointerDown={(e) => onOverPointerDown(deck, e)}
+        onPointerMove={(e) => onOverPointerMove(deck, e)}
+        onPointerUp={(e) => onOverPointerUp(deck, e)}
+        onPointerCancel={(e) => onOverPointerUp(deck, e)}
+        title={`Click or drag to jump anywhere in Deck ${deck}`}
+      >
+        <canvas
+          ref={isCyan ? overCanvas1Ref : overCanvas2Ref}
+          className="pointer-events-none h-full w-full"
+        />
+      </div>
+    );
+
+    const zoomedWave = (
+      <div
+        className="relative min-h-0 flex-1 cursor-grab touch-none overflow-hidden rounded-xl border border-white/[0.07] bg-[#080a0d] active:cursor-grabbing"
+        onWheel={onWaveWheel}
+        onPointerDown={(e) => onWavePointerDown(deck, e)}
+        onPointerMove={(e) => onWavePointerMove(deck, e)}
+        onPointerUp={(e) => onWavePointerUp(deck, e)}
+        onPointerCancel={(e) => onWavePointerUp(deck, e)}
+        title={`Drag to scrub Deck ${deck} · Scroll or pinch to zoom`}
+      >
+        <canvas
+          ref={isCyan ? zoomCanvas1Ref : zoomCanvas2Ref}
+          className="pointer-events-none h-full w-full"
+        />
+      </div>
+    );
+
     return (
       <section
         className={`relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-[#06070a] ${
           isCyan ? 'border-cyan-500/20' : 'border-violet-500/20'
         } ${isPhoneMode ? 'p-2' : 'p-3'}`}
       >
-        {/* Deck Header Row */}
-        <div className="mb-1.5 flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span
-              className={`shrink-0 rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider ${
-                isCyan ? 'bg-cyan-500/15 text-cyan-300' : 'bg-violet-500/15 text-violet-300'
-              }`}
-            >
-              Deck {deck}
-            </span>
-            <div className="min-w-0">
-              <div
-                ref={isCyan ? title1Ref : title2Ref}
-                className={`truncate font-semibold tracking-tight text-white ${
-                  isPhoneMode ? 'text-xs' : 'text-sm'
-                }`}
-              >
-                Deck {deck} — Empty
-              </div>
-              <div
-                ref={isCyan ? meta1Ref : meta2Ref}
-                className="truncate font-mono text-[10px] text-zinc-400"
-              >
-                --.-- BPM
-              </div>
-            </div>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            <div
-              ref={isCyan ? time1Ref : time2Ref}
-              className="hidden font-mono text-[11px] tabular-nums text-zinc-300 sm:block"
-            >
-              --:-- / --:--
-            </div>
-
-            <button
-              ref={isCyan ? playBtn1Ref : playBtn2Ref}
-              type="button"
-              onClick={() => pulseNote(playNote)}
-              data-active="0"
-              className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-zinc-300 transition hover:bg-white/[0.1] data-[active=1]:border-emerald-400/60 data-[active=1]:bg-emerald-500/20 data-[active=1]:text-emerald-300"
-              title={`Play / Pause Deck ${deck}`}
-            >
-              <Play className="h-3.5 w-3.5 fill-current" />
-            </button>
-            <button
-              type="button"
-              onClick={() => pulseNote(cueNote)}
-              className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-zinc-300 transition hover:border-amber-400/50 hover:bg-amber-500/20 hover:text-amber-300"
-              title={`Cue Deck ${deck}`}
-            >
-              <SkipBack className="h-3.5 w-3.5" />
-            </button>
-            <button
-              ref={isCyan ? syncBtn1Ref : syncBtn2Ref}
-              type="button"
-              onClick={() => pulseNote(syncNote)}
-              data-active="0"
-              className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-zinc-300 transition hover:bg-white/[0.1] data-[active=1]:border-cyan-400/60 data-[active=1]:bg-cyan-500/20 data-[active=1]:text-cyan-200"
-              title={`Sync Deck ${deck}`}
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Interactive Zoomed 3-Band Waveform (Drag to Scrub, Wheel/Pinch to Zoom!) */}
-        <div
-          className="relative min-h-0 flex-1 cursor-grab touch-none overflow-hidden rounded-xl border border-white/[0.07] bg-[#080a0d] active:cursor-grabbing"
-          onWheel={onWaveWheel}
-          onPointerDown={(e) => onWavePointerDown(deck, e)}
-          onPointerMove={(e) => onWavePointerMove(deck, e)}
-          onPointerUp={(e) => onWavePointerUp(deck, e)}
-          onPointerCancel={(e) => onWavePointerUp(deck, e)}
-          title={`Drag to scrub Deck ${deck} · Scroll or pinch to zoom`}
-        >
-          <canvas
-            ref={isCyan ? zoomCanvas1Ref : zoomCanvas2Ref}
-            className="pointer-events-none h-full w-full"
-          />
-        </div>
-
-        {/* Full-Track 3-Band Overview Waveform (click or drag white bar to jump anywhere!) */}
-        <div
-          className={`mt-1.5 shrink-0 cursor-pointer touch-none overflow-hidden rounded-lg border border-white/[0.08] bg-black/70 transition hover:border-white/25 ${
-            isPhoneMode ? 'h-7' : 'h-10'
-          }`}
-          onPointerDown={(e) => onOverPointerDown(deck, e)}
-          onPointerMove={(e) => onOverPointerMove(deck, e)}
-          onPointerUp={(e) => onOverPointerUp(deck, e)}
-          onPointerCancel={(e) => onOverPointerUp(deck, e)}
-          title={`Click or drag to jump anywhere in Deck ${deck}`}
-        >
-          <canvas
-            ref={isCyan ? overCanvas1Ref : overCanvas2Ref}
-            className="pointer-events-none h-full w-full"
-          />
-        </div>
+        {deck === 1 ? (
+          <>
+            {headerRow}
+            {overviewBar}
+            {zoomedWave}
+          </>
+        ) : (
+          <>
+            {zoomedWave}
+            {overviewBar}
+            {headerRow}
+          </>
+        )}
       </section>
     );
   };
@@ -738,13 +757,14 @@ export function WaveformView({
   return (
     <div
       className={`flex h-full min-h-0 w-full flex-col ${
-        isPhoneMode ? 'gap-1 px-7 py-0.5' : 'gap-2 px-9 py-1.5'
+        isPhoneMode ? 'gap-1 px-7 py-0.5' : 'gap-1.5 px-9 py-1.5'
       }`}
     >
       {renderDeckLane(1)}
+      {renderDeckLane(2)}
 
-      {/* Centered Zoom Control Bar (Zoom In / Out / Full Song) */}
-      <div className="flex shrink-0 items-center justify-center gap-1.5">
+      {/* Bottom Zoom Control Bar (Zoom In / Out / Full Song) */}
+      <div className="flex shrink-0 items-center justify-center gap-1.5 pb-1 pt-0.5">
         <button
           type="button"
           onClick={() => applyZoom(windowSec * 1.4)}
@@ -793,8 +813,6 @@ export function WaveformView({
           {windowSec >= 295 ? 'Zoom' : 'Full'}
         </button>
       </div>
-
-      {renderDeckLane(2)}
     </div>
   );
 }
