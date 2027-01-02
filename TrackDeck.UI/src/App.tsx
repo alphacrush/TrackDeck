@@ -6,6 +6,10 @@ import { PhoneConnectModal } from './components/PhoneConnectModal';
 import { TopStatusBar, type SurfaceMode } from './components/TopStatusBar';
 import { TouchpadVisualizer } from './components/TouchpadVisualizer';
 import {
+  ONBOARDING_STORAGE_KEY,
+  WelcomeGuideModal,
+} from './components/WelcomeGuideModal';
+import {
   BUILT_IN_PRESETS,
   loadActivePresetId,
   loadCustomPresets,
@@ -18,7 +22,23 @@ import type { MixingPreset, SensitivitySettings } from './types/trackdeck';
 export function App() {
   const [surfaceMode, setSurfaceMode] = useState<SurfaceMode>('deck');
   const [phoneModalOpen, setPhoneModalOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(ONBOARDING_STORAGE_KEY) !== '1';
+    } catch {
+      return true;
+    }
+  });
   const [phoneBarHidden, setPhoneBarHidden] = useState(false);
+
+  const handleCloseGuide = () => {
+    setGuideOpen(false);
+    try {
+      localStorage.setItem(ONBOARDING_STORAGE_KEY, '1');
+    } catch {
+      // Ignore storage errors
+    }
+  };
   const [wakeLockActive, setWakeLockActive] = useState(false);
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
 
@@ -378,6 +398,7 @@ export function App() {
           onToggleDoubleClickLock={() => setDoubleClickToggle(!status.doubleClickToggle)}
           onToggleHudOverlay={() => setHudOverlay(!status.hudOverlay)}
           onOpenPhoneModal={() => setPhoneModalOpen(true)}
+          onOpenGuide={() => setGuideOpen(true)}
           onToggleTopmost={() => setTopmost(!status.isTopmost)}
           onChangeOpacity={setOpacity}
           onRescanMidi={rescanMidi}
@@ -425,6 +446,15 @@ export function App() {
           onClose={() => setPhoneModalOpen(false)}
         />
       )}
+
+      <WelcomeGuideModal
+        isOpen={guideOpen}
+        onClose={handleCloseGuide}
+        onInstallVdjMapping={installVdjMapping}
+        onToggleHudOverlay={() => setHudOverlay(!status.hudOverlay)}
+        hudOverlay={status.hudOverlay}
+        midiConnected={status.midiConnected}
+      />
 
       {toast && (
         <div

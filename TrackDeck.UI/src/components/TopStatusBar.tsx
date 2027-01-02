@@ -4,6 +4,7 @@ import {
   Eye,
   EyeOff,
   Hand,
+  HelpCircle,
   Lock,
   Pin,
   PinOff,
@@ -42,6 +43,7 @@ interface TopStatusBarProps {
   onToggleDoubleClickLock: () => void;
   onToggleHudOverlay: () => void;
   onOpenPhoneModal: () => void;
+  onOpenGuide: () => void;
   onToggleTopmost: () => void;
   onChangeOpacity: (opacity: number) => void;
   onRescanMidi: () => void;
@@ -67,6 +69,7 @@ export function TopStatusBar({
   onToggleDoubleClickLock,
   onToggleHudOverlay,
   onOpenPhoneModal,
+  onOpenGuide,
   onToggleTopmost,
   onChangeOpacity,
   onRescanMidi,
@@ -237,6 +240,16 @@ export function TopStatusBar({
         >
           {status.hudOverlay ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
           <span className="hidden sm:inline">HUD</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenGuide}
+          title="Quick Start Guide (Shortcuts, HUD, Safe Touch & Setup)"
+          aria-label="Open Quick Start Guide"
+          className="flex items-center justify-center rounded-lg p-1.5 text-zinc-400 transition hover:bg-white/[0.06] hover:text-cyan-200"
+        >
+          <HelpCircle className="h-3.5 w-3.5" />
         </button>
 
         {/* Consolidated Settings Hub (solid opaque #0b0b0e popover) */}
