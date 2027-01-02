@@ -37,6 +37,7 @@ interface GlassdeckControllerProps {
   isLocked: boolean;
   isHosted: boolean;
   isPhoneMode?: boolean;
+  isHidden?: boolean;
   sendNoteOn: (channel: number, note: number, velocity?: number) => boolean;
   sendNoteOff: (channel: number, note: number, velocity?: number) => boolean;
   sendCC: (channel: number, controller: number, value: number) => boolean;
@@ -165,6 +166,7 @@ export function GlassdeckController({
   isLocked,
   isHosted,
   isPhoneMode = false,
+  isHidden = false,
   sendNoteOn,
   sendNoteOff,
   sendCC,
@@ -339,7 +341,17 @@ export function GlassdeckController({
   };
 
   // Synchronous touch -> finger-lock -> MIDI TX processor (runs instantly on HID frame)
+  const isHiddenRef = useRef(isHidden);
+  isHiddenRef.current = isHidden;
+
   const processContacts = (incoming: TouchContact[]) => {
+    // Pause touchpad handling while the user is on the Waveforms page
+    if (isHiddenRef.current) {
+      activeContactsRef.current = [];
+      if (locksRef.current.size > 0) releaseAllLockedNotes();
+      return;
+    }
+
     // In hosted mode, ONLY drive DJ MIDI controls while Trackpad Lock is ON.
     // When unlocked (normal mouse mode in VirtualDJ), moving the cursor must never trigger decks/faders.
     if (isHosted && !isLockedRef.current) {

@@ -1,10 +1,14 @@
 import { Minus, Play, Plus, RefreshCw, SkipBack } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { DeckFeedbackState, SensitivitySettings } from '../types/trackdeck';
+import type { DeckFeedbackState, SensitivitySettings, TouchContact } from '../types/trackdeck';
 
 interface WaveformViewProps {
   feedbackRef: React.MutableRefObject<DeckFeedbackState>;
   sensitivityRef: React.MutableRefObject<SensitivitySettings>;
+  contactsRef?: React.MutableRefObject<TouchContact[]>;
+  isLockedRef?: React.MutableRefObject<boolean>;
+  subscribeTouch?: (listener: (contacts: TouchContact[]) => void) => () => void;
+  isActive?: boolean;
   isPhoneMode?: boolean;
   sendNoteOn: (channel: number, note: number, velocity?: number) => boolean;
   sendNoteOff: (channel: number, note: number, velocity?: number) => boolean;
@@ -105,6 +109,9 @@ function drawBandSilhouette(
 export function WaveformView({
   feedbackRef,
   sensitivityRef,
+  isLockedRef,
+  subscribeTouch,
+  isActive = false,
   isPhoneMode = false,
   sendNoteOn,
   sendNoteOff,
@@ -133,6 +140,8 @@ export function WaveformView({
   const windowSecRef = useRef<number>(isPhoneMode ? 12 : 16);
   const pinchDistRef = useRef<number | null>(null);
   const activeTouchesRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const isActiveRef = useRef<boolean>(isActive);
+  isActiveRef.current = isActive;
 
   const applyZoom = (next: number) => {
     // Clamp between 1.5 seconds (VirtualDJ max tight beatmatch zoom) and 600 seconds (complete song)
@@ -458,6 +467,121 @@ export function WaveformView({
     rafId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafId);
   }, [feedbackRef, sensitivityRef, isPhoneMode, sendCC, sendNoteOff]);
+
+  // Windows Precision Touchpad control directly on the Waveforms page (when Trackpad is Locked!):
+  // - 1 finger top half  -> scrub / scratch Deck 1 waveform (with Free Spin inertia!)
+  // - 1 finger bottom half -> scrub / scratch Deck 2 waveform (with Free Spin inertia!)
+  // - 2-finger pinch/spread -> zoom both waveforms in / out (1.5s <-> FULL)
+  useEffect(() => {
+    if (isPhoneMode || !subscribeTouch || !isLockedRef) return;
+
+    let activeDeck: 1 | 2 | null = null;
+    let activeId: number | null = null;
+    let lastX = 0;
+    let lastTs = 0;
+    let velStepsPerSec = 0;
+    let accum = 0;
+    let lastPinchDist: number | null = null;
+
+    const releaseDeck = () => {
+      if (activeDeck === null) return;
+      const d = activeDeck;
+      const relVel = velStepsPerSec;
+      activeDeck = null;
+      activeId = null;
+      accum = 0;
+      velStepsPerSec = 0;
+      scrubRef.current = { deck: null, pointerId: null, lastX: 0, lastTs: 0, velStepsPerSec: 0, accum: 0 };
+
+      if (sensitivityRef.current.freeSpin && Math.abs(relVel) >= 6) {
+        coastRef.current[d] = {
+          vel: Math.max(-680, Math.min(680, relVel * 1.25)),
+          accum: 0,
+          active: true,
+        };
+      } else {
+        resyncAfterRef.current[d] = performance.now() + 140;
+        sendNoteOff(1, d === 1 ? 10 : 20, 0);
+      }
+    };
+
+    return subscribeTouch((contacts) => {
+      if (!isLockedRef.current || !isActiveRef.current) {
+        releaseDeck();
+        lastPinchDist = null;
+        return;
+      }
+
+      // 2-finger pinch-to-zoom on touchpad
+      if (contacts.length === 2) {
+        releaseDeck();
+        const dist = Math.hypot(contacts[1].x - contacts[0].x, contacts[1].y - contacts[0].y);
+        if (lastPinchDist !== null && dist > 0.04 && lastPinchDist > 0.04) {
+          const deltaDist = dist - lastPinchDist;
+          if (Math.abs(deltaDist) > 0.004) {
+            const ratio = lastPinchDist / dist;
+            applyZoom(windowSecRef.current * ratio);
+            lastPinchDist = dist;
+          }
+        } else {
+          lastPinchDist = dist;
+        }
+        return;
+      }
+      lastPinchDist = null;
+
+      if (contacts.length === 0) {
+        releaseDeck();
+        return;
+      }
+
+      // 1-finger scrub (top half = Deck 1, bottom half = Deck 2)
+      const c = activeId !== null ? contacts.find((p) => p.contactId === activeId) ?? contacts[0] : contacts[0];
+      const now = performance.now();
+
+      if (activeDeck === null || activeId !== c.contactId) {
+        releaseDeck();
+        const d: 1 | 2 = c.y < 0.5 ? 1 : 2;
+        activeDeck = d;
+        activeId = c.contactId;
+        lastX = c.x;
+        lastTs = now;
+        velStepsPerSec = 0;
+        accum = 0;
+        coastRef.current[d] = { vel: 0, accum: 0, active: false };
+        scrubRef.current = { deck: d, pointerId: -999, lastX: 0, lastTs: now, velStepsPerSec: 0, accum: 0 };
+        sendNoteOn(1, d === 1 ? 10 : 20, 127);
+        return;
+      }
+
+      const dtSec = Math.max(0.004, (now - lastTs) / 1000);
+      const dxNorm = c.x - lastX;
+      lastX = c.x;
+      lastTs = now;
+
+      // Convert normalized touchpad width (0..1) into responsive vinyl steps
+      const deltaStepsF = -dxNorm * 520;
+      const instVel = deltaStepsF / dtSec;
+      velStepsPerSec = velStepsPerSec * 0.4 + instVel * 0.6;
+      accum += deltaStepsF;
+
+      const wave = feedbackRef.current.waveforms[activeDeck];
+      if (wave && wave.durationSeconds > 0) {
+        const deltaSec = (deltaStepsF / 128) * 1.8;
+        smoothPosRef.current[activeDeck] = Math.max(
+          0,
+          Math.min(1, smoothPosRef.current[activeDeck] + deltaSec / wave.durationSeconds)
+        );
+      }
+
+      const whole = Math.trunc(accum);
+      if (whole !== 0) {
+        accum -= whole;
+        const clamped = Math.max(-24, Math.min(24, whole));
+        sendCC(1, activeDeck === 1 ? 10 : 20, 64 + clamped);
+      }
+    });
+  }, [isPhoneMode, subscribeTouch, isLockedRef, feedbackRef, sensitivityRef, sendCC, sendNoteOn, sendNoteOff]);
 
   const pulseNote = (note: number) => {
     sendNoteOn(1, note, 127);

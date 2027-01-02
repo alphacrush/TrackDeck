@@ -26,6 +26,10 @@ export function App() {
   const [activePage, setActivePage] = useState<0 | 1>(0); // 0 = Controller, 1 = Waveforms
   const [phoneModalOpen, setPhoneModalOpen] = useState(false);
   const swipeStartRef = useRef<{ x: number; y: number; active: boolean }>({ x: 0, y: 0, active: false });
+  const activePageRef = useRef<0 | 1>(0);
+  const surfaceModeRef = useRef<SurfaceMode>('deck');
+  activePageRef.current = activePage;
+  surfaceModeRef.current = surfaceMode;
   const [guideOpen, setGuideOpen] = useState<boolean>(() => {
     try {
       return localStorage.getItem(ONBOARDING_STORAGE_KEY) !== '1';
@@ -237,6 +241,64 @@ export function App() {
     };
   }, []);
 
+  // Windows Precision Touchpad: 2-finger horizontal swipe switches between Main Deck <-> Waveforms when locked
+  useEffect(() => {
+    if (isPhoneMode) return;
+    let startAvgX = 0;
+    let startAvgY = 0;
+    let tracking = false;
+    let lastSwitchAt = 0;
+    let startDist = 0;
+
+    return subscribeTouch((contacts) => {
+      if (!isLockedRef.current || surfaceModeRef.current !== 'deck') {
+        tracking = false;
+        return;
+      }
+
+      if (contacts.length !== 2) {
+        tracking = false;
+        return;
+      }
+
+      const [a, b] = contacts;
+      const avgX = (a.x + b.x) * 0.5;
+      const avgY = (a.y + b.y) * 0.5;
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+
+      if (!tracking) {
+        tracking = true;
+        startAvgX = avgX;
+        startAvgY = avgY;
+        startDist = dist;
+        return;
+      }
+
+      const dx = avgX - startAvgX;
+      const dy = avgY - startAvgY;
+      const dDist = Math.abs(dist - startDist);
+      const now = performance.now();
+
+      // Only trigger page switch on a clean horizontal 2-finger swipe (not a pinch-to-zoom!)
+      if (
+        now - lastSwitchAt > 550 &&
+        dDist < 0.08 &&
+        Math.abs(dx) > 0.17 &&
+        Math.abs(dx) > Math.abs(dy) * 1.45
+      ) {
+        if (dx < 0 && activePageRef.current === 0) {
+          setActivePage(1);
+          lastSwitchAt = now;
+          tracking = false;
+        } else if (dx > 0 && activePageRef.current === 1) {
+          setActivePage(0);
+          lastSwitchAt = now;
+          tracking = false;
+        }
+      }
+    });
+  }, [isPhoneMode, isLockedRef, subscribeTouch]);
+
   // Full-screen Android Phone / Tablet Controller Layout
   if (isPhoneMode) {
     return (
@@ -423,6 +485,10 @@ export function App() {
               <WaveformView
                 feedbackRef={feedbackRef}
                 sensitivityRef={sensitivityRef}
+                contactsRef={contactsRef}
+                isLockedRef={isLockedRef}
+                subscribeTouch={subscribeTouch}
+                isActive={activePage === 1}
                 isPhoneMode
                 sendNoteOn={sendNoteOn}
                 sendNoteOff={sendNoteOff}
@@ -518,6 +584,7 @@ export function App() {
                   sensitivityRef={sensitivityRef}
                   isLocked={status.isLocked}
                   isHosted={isHosted}
+                  isHidden={activePage !== 0}
                   sendNoteOn={sendNoteOn}
                   sendNoteOff={sendNoteOff}
                   sendCC={sendCC}
@@ -527,6 +594,10 @@ export function App() {
                 <WaveformView
                   feedbackRef={feedbackRef}
                   sensitivityRef={sensitivityRef}
+                  contactsRef={contactsRef}
+                  isLockedRef={isLockedRef}
+                  subscribeTouch={subscribeTouch}
+                  isActive={activePage === 1}
                   sendNoteOn={sendNoteOn}
                   sendNoteOff={sendNoteOff}
                   sendCC={sendCC}
