@@ -234,6 +234,8 @@ export function GlassdeckController({
   const beatGlowRef = useRef<{ 1: number; 2: number }>({ 1: 0, 2: 0 });
   const hihatGlowRef = useRef<{ 1: number; 2: number }>({ 1: 0, 2: 0 });
   const instruGlowRef = useRef<{ 1: number; 2: number }>({ 1: 0, 2: 0 });
+  const wavePosRef = useRef<{ 1: number; 2: number }>({ 1: 0, 2: 0 });
+  const waveLastRawPosRef = useRef<{ 1: number; 2: number }>({ 1: 0, 2: 0 });
   const lastSyncSeenAtRef = useRef<{ 1: number; 2: number }>({ 1: 0, 2: 0 });
   const padBankRef = useRef<{ 1: PadBank; 2: PadBank }>({ 1: 'cues', 2: 'cues' });
   const localPadsRef = useRef<Record<number, boolean>>({});
@@ -1077,17 +1079,52 @@ export function GlassdeckController({
               : Math.max(0, xfVal / 64);
         const outputGain = volFactor * xfFactor;
 
+        const wave = fb.waveforms[deckNum];
+        const hasWave = Boolean(wave && wave.low.length > 0 && wave.durationSeconds > 0);
+
+        // Keep frame-accurate waveform playhead synced to VirtualDJ (same zero-jitter math as WaveformView)
+        if (hasWave && wave) {
+          const rawPos = fb.position[deckNum] ?? 0;
+          if (isPlaying) {
+            const baseBpm = fb.track[deckNum]?.bpm;
+            const liveBpm = fb.bpm[deckNum];
+            let rate = 1;
+            if (baseBpm && liveBpm && baseBpm > 40 && liveBpm > 40) {
+              rate = Math.max(0.1, Math.min(2.5, liveBpm / baseBpm));
+            } else {
+              const pVal = valuesRef.current[deckNum === 1 ? 'd1-pitch' : 'd2-pitch'] ?? 64;
+              const pPct = ((pVal - 64) / 63) * (fb.pitchRange || 50);
+              rate = Math.max(0.1, Math.min(2.5, 1 + pPct / 100));
+            }
+            wavePosRef.current[deckNum] = Math.min(
+              1,
+              wavePosRef.current[deckNum] + (dt * rate) / wave.durationSeconds
+            );
+          }
+          if (Math.abs(rawPos - waveLastRawPosRef.current[deckNum]) > 0.0001) {
+            const isStepFwd =
+              rawPos > waveLastRawPosRef.current[deckNum] &&
+              rawPos - waveLastRawPosRef.current[deckNum] < 0.02;
+            const vdjTruePos = isStepFwd ? Math.max(0, rawPos - 0.5 / 127) : rawPos;
+            const err = vdjTruePos - wavePosRef.current[deckNum];
+            if (Math.abs(err) > 0.045 || waveLastRawPosRef.current[deckNum] === 0) {
+              wavePosRef.current[deckNum] = vdjTruePos;
+            } else if (err > 0) {
+              wavePosRef.current[deckNum] += err * 0.12;
+            } else if (!isPlaying) {
+              wavePosRef.current[deckNum] += err * 0.18;
+            }
+            waveLastRawPosRef.current[deckNum] = rawPos;
+          }
+        }
+
         const stemFresh = isPlaying && now - fb.lastStemLevelAt[deckNum] < 650;
 
-        // Pure isolated VirtualDJ Stems 2.0 signals (ZERO full-mix bleed!):
-        //   * Kick   (CC 39 / 46): literal 0 when no drums playing; 15-50/127 on real kicks!
-        //   * HiHat  (CC 37 / 47): literal 0 when no hi-hats; snaps on real hats!
-        //   * Instru (CC 49 / 48): literal 0 when silent; 12-51/127 on real instruments!
-        //   * Bass   (CC 44 / 59): literal 0 when no bass; 21-48/127 on real bass!
-        const kickRaw = stemFresh ? fb.stemLevels[deckNum].kick : 0;
-        const hihatRaw = stemFresh ? fb.stemLevels[deckNum].hihat : 0;
-        const instruRaw = stemFresh ? fb.stemLevels[deckNum].instru : 0;
-        const bassRaw = stemFresh ? fb.stemLevels[deckNum].bass : 0;
+        // Prefer ultra-accurate 10,000-bucket real waveform bands (zero MIDI lag!) when loaded;
+        // automatically fall back to live VirtualDJ MIDI stem meters otherwise (e.g. streaming tracks).
+        let kickTarget = 0;
+        let hatTarget = 0;
+        let melTarget = 0;
 
         const stemPadOn = (note: number) =>
           fb.hasPadFeedback[deckNum] ? fb.pads[note] !== false : localPadsRef.current[note] !== false;
@@ -1112,35 +1149,61 @@ export function GlassdeckController({
         const bassGate = bassOn ? knobGain(`${pfx}-stem-bass`) : 0;
         const anyAudibleStem = kickGate > 0 || hatGate > 0 || instGate > 0 || bassGate > 0;
 
-        // 1. Middle crisp WHITE ring — 100% PURE KICK DRUM with true dynamic intensity:
-        //    No drums = dark (0); soft drum = subtle dim white; hard drum drop = full 1.0 punch!
-        let kickTarget = 0;
-        if (isPlaying && kickGate > 0 && kickRaw >= 0.025) {
-          const normKick = Math.max(0, Math.min(1, (kickRaw - 0.025) / 0.36));
-          kickTarget = Math.pow(normKick, 1.55) * Math.min(1, kickGate) * outputGain;
-        }
+        if (isPlaying && hasWave && wave) {
+          const n = wave.low.length;
+          const idx = Math.max(0, Math.min(n - 1, Math.floor(wavePosRef.current[deckNum] * (n - 1))));
+          const wLow = wave.low[idx] * (1 / 255);
+          const wMid = (wave.mid.length > idx ? wave.mid[idx] : wave.low[idx]) * (1 / 255);
+          const wHigh = (wave.high.length > idx ? wave.high[idx] : 0) * (1 / 255);
 
-        // 2. Inner Sky/Rose ring — 100% PURE HI-HAT (calibrated to live 1..4/127 range so
-        //    real hi-hat hits pop crisply while literal 0 stays completely dark!)
-        let hatTarget = 0;
-        if (isPlaying && hatGate > 0 && hihatRaw >= 0.005) {
-          hatTarget =
-            Math.min(1, Math.pow(hihatRaw / 0.024, 0.65)) *
-            Math.min(1, hatGate) *
-            outputGain;
-        }
+          // 1. Middle crisp WHITE ring (Low/Kick punch from exact real waveform)
+          if (kickGate > 0 && wLow > 0.36) {
+            const normK = (wLow - 0.36) / 0.64;
+            kickTarget = Math.min(1, Math.pow(normK, 1.85)) * Math.min(1, kickGate) * outputGain;
+          }
 
-        // 3. Outer Cyan/Violet bezel — 100% PURE INSTRUMENTS + BASS (respects BOTH mutes & knobs!)
-        const instLevel = instGate > 0 && instruRaw >= 0.025
-          ? Math.max(0, Math.min(1, (instruRaw - 0.025) / 0.36)) * Math.min(1, instGate)
-          : 0;
-        const bassLevel = bassGate > 0 && bassRaw >= 0.025
-          ? Math.max(0, Math.min(1, (bassRaw - 0.025) / 0.36)) * Math.min(1, bassGate)
-          : 0;
-        const melTarget =
-          isPlaying && (instLevel > 0 || bassLevel > 0)
-            ? Math.min(1, Math.max(instLevel, bassLevel * 0.88)) * outputGain * 0.88
+          // 2. Inner Sky/Rose ring (gated crisp High transients: hi-hats, claps, snares)
+          if (hatGate > 0 && wHigh > 0.34) {
+            const normH = (wHigh - 0.34) / 0.66;
+            hatTarget = Math.min(1, Math.pow(normH, 1.35)) * Math.min(1, hatGate) * outputGain;
+          }
+
+          // 3. Outer Cyan/Violet bezel (Mid/Bass body)
+          const melGate = Math.max(instGate, bassGate * 0.85);
+          if (melGate > 0 && wMid > 0.14) {
+            const normM = (wMid - 0.14) / 0.86;
+            melTarget = Math.min(1, Math.pow(normM, 1.15)) * Math.min(1, melGate) * outputGain * 0.88;
+          }
+        } else {
+          // Pure isolated VirtualDJ Stems 2.0 MIDI fallback
+          const kickRaw = stemFresh ? fb.stemLevels[deckNum].kick : 0;
+          const hihatRaw = stemFresh ? fb.stemLevels[deckNum].hihat : 0;
+          const instruRaw = stemFresh ? fb.stemLevels[deckNum].instru : 0;
+          const bassRaw = stemFresh ? fb.stemLevels[deckNum].bass : 0;
+
+          if (isPlaying && kickGate > 0 && kickRaw >= 0.025) {
+            const normKick = Math.max(0, Math.min(1, (kickRaw - 0.025) / 0.36));
+            kickTarget = Math.pow(normKick, 1.55) * Math.min(1, kickGate) * outputGain;
+          }
+
+          if (isPlaying && hatGate > 0 && hihatRaw >= 0.005) {
+            hatTarget =
+              Math.min(1, Math.pow(hihatRaw / 0.024, 0.65)) *
+              Math.min(1, hatGate) *
+              outputGain;
+          }
+
+          const instLevel = instGate > 0 && instruRaw >= 0.025
+            ? Math.max(0, Math.min(1, (instruRaw - 0.025) / 0.36)) * Math.min(1, instGate)
             : 0;
+          const bassLevel = bassGate > 0 && bassRaw >= 0.025
+            ? Math.max(0, Math.min(1, (bassRaw - 0.025) / 0.36)) * Math.min(1, bassGate)
+            : 0;
+          melTarget =
+            isPlaying && (instLevel > 0 || bassLevel > 0)
+              ? Math.min(1, Math.max(instLevel, bassLevel * 0.88)) * outputGain * 0.88
+              : 0;
+        }
 
         // Crisp attack on real drum/hi-hat hits, smooth natural decay
         const smoothRing = (cur: number, target: number, attack: number, decay: number) =>
