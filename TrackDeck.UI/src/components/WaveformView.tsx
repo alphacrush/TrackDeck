@@ -98,7 +98,6 @@ export function WaveformView({
 
   const smoothPosRef = useRef<{ 1: number; 2: number }>({ 1: 0, 2: 0 });
   const lastSyncPosRef = useRef<{ 1: number; 2: number }>({ 1: 0, 2: 0 });
-  const lastRotDegRef = useRef<{ 1: number | null; 2: number | null }>({ 1: null, 2: null });
   const resyncAfterRef = useRef<{ 1: number; 2: number }>({ 1: 0, 2: 0 });
   const [windowSec, setWindowSec] = useState<number>(isPhoneMode ? 12 : 16);
   const windowSecRef = useRef<number>(isPhoneMode ? 12 : 16);
@@ -161,10 +160,9 @@ export function WaveformView({
       const highColor = deck === 1 ? '#d6f7ff' : '#f5d0fe';
       const squareColor = deck === 1 ? '#22d3ee' : '#c084fc';
 
-      // Smooth playhead locked directly to VirtualDJ's real platter rotation (0.014s precision!)
-      // and macro position CC 118/119 (snaps immediately on seeks / cues / track loads).
+      // Smooth playhead driven by exact real elapsed time (pitch-adjusted) and phase-locked
+      // to VirtualDJ's live CC 118/119 position — NEVER assumes a wrong RPM like 1.8s/rev!
       const rawPos = fb.position[deck] ?? 0;
-      const rotDeg = fb.rotationDeg[deck];
       const duration = wave?.durationSeconds ?? 0;
       const coast = coastRef.current[deck];
       const isScrubbing = scrubRef.current.deck === deck;
@@ -179,7 +177,6 @@ export function WaveformView({
           resyncAfterRef.current[deck] = nowMs + 140;
           sendNoteOff(1, deck === 1 ? 10 : 20, 0);
         } else {
-          // Instant smooth local visual playhead motion (matches 33.3 RPM = 1.8s/rev)
           const frameSteps = coast.vel * dt;
           if (duration > 0) {
             const deltaSec = (frameSteps / 128) * 1.8;
@@ -196,7 +193,6 @@ export function WaveformView({
             const clamped = Math.max(-24, Math.min(24, whole));
             sendCC(1, deck === 1 ? 10 : 20, 64 + clamped);
           }
-          // Long, silky slipmat roll-off (~4s smooth glide!)
           coast.vel *= Math.exp(-1.15 * dt);
           if (Math.abs(coast.vel) < 3) {
             coast.active = false;
@@ -209,45 +205,36 @@ export function WaveformView({
       }
 
       const ignoreFeedback = isScrubbing || coast.active || nowMs < resyncAfterRef.current[deck];
+      const isOverScrubbing = overScrubRef.current.deck === deck;
 
-      // 2. Micro-precision tracking from VirtualDJ's live ROTATION_1/2 (CC 60/61, 128 ticks per 1.8s rev!)
-      // Always advance lastRotDegRef so we never get a jump right after releasing the wave.
-      let gotRotDelta = false;
-      if (rotDeg !== null && duration > 0) {
-        const prevRot = lastRotDegRef.current[deck];
-        if (prevRot !== null && !ignoreFeedback) {
-          let dDeg = rotDeg - prevRot;
-          if (dDeg > 180) dDeg -= 360;
-          if (dDeg < -180) dDeg += 360;
-          if (Math.abs(dDeg) > 0.01 && Math.abs(dDeg) < 90) {
-            const deltaSec = (dDeg / 360) * 1.8;
-            smoothPosRef.current[deck] = Math.max(
-              0,
-              Math.min(1, smoothPosRef.current[deck] + deltaSec / duration)
-            );
-            gotRotDelta = true;
-          }
+      // 2. Exact wall-clock playback rate (live BPM / base BPM, or pitch slider fallback)
+      if (isPlaying && duration > 0 && !isScrubbing && !coast.active && !isOverScrubbing) {
+        const baseBpm = track?.bpm;
+        const liveBpm = fb.bpm[deck];
+        let rate = 1;
+        if (baseBpm && liveBpm && baseBpm > 40 && liveBpm > 40) {
+          rate = Math.max(0.1, Math.min(2.5, liveBpm / baseBpm));
+        } else {
+          const pitchVal = fb.controlValues[deck === 1 ? 'd1-pitch' : 'd2-pitch'] ?? 64;
+          const pitchPct = ((pitchVal - 64) / 63) * (fb.pitchRange || 50);
+          rate = Math.max(0.1, Math.min(2.5, 1 + pitchPct / 100));
         }
-        lastRotDegRef.current[deck] = rotDeg;
+        smoothPosRef.current[deck] = Math.min(1, smoothPosRef.current[deck] + (dt * rate) / duration);
       }
 
-      // 3. Macro-position sync from VirtualDJ CC 118/119:
-      // NEVER pull the wave backwards on coarse 7-bit step boundaries (causes "replay" jitter!).
-      // Only hard-snap on real seeks/cues/loops (> 4% jump) or initial track load.
-      const isOverScrubbing = overScrubRef.current.deck === deck;
+      // 3. Phase-lock to VirtualDJ CC 118/119 whenever a real step transition arrives.
+      // Snaps immediately on seeks / cues / loops / initial load (> 3% diff),
+      // and gently corrects tiny drift so it NEVER runs ahead and NEVER jumps/replays.
       if (Math.abs(rawPos - lastSyncPosRef.current[deck]) > 0.0001) {
-        const diff = Math.abs(rawPos - smoothPosRef.current[deck]);
+        const err = rawPos - smoothPosRef.current[deck];
         if (!ignoreFeedback && !isOverScrubbing) {
-          if (diff > 0.04 || lastSyncPosRef.current[deck] === 0 || duration <= 0) {
+          if (Math.abs(err) > 0.03 || lastSyncPosRef.current[deck] === 0 || duration <= 0) {
             smoothPosRef.current[deck] = rawPos;
+          } else {
+            smoothPosRef.current[deck] += err * 0.2;
           }
         }
         lastSyncPosRef.current[deck] = rawPos;
-      } else if (!ignoreFeedback && !isOverScrubbing && isPlaying && duration > 0 && !gotRotDelta) {
-        const pitchVal = fb.controlValues[deck === 1 ? 'd1-pitch' : 'd2-pitch'] ?? 64;
-        const pitchPct = ((pitchVal - 64) / 63) * (fb.pitchRange || 50);
-        const rate = Math.max(0.1, 1 + pitchPct / 100);
-        smoothPosRef.current[deck] = Math.min(1, smoothPosRef.current[deck] + (dt * rate) / duration);
       }
 
       const pos = Math.max(0, Math.min(1, smoothPosRef.current[deck]));
