@@ -98,6 +98,7 @@ export function WaveformView({
 
   const smoothPosRef = useRef<{ 1: number; 2: number }>({ 1: 0, 2: 0 });
   const lastSyncPosRef = useRef<{ 1: number; 2: number }>({ 1: 0, 2: 0 });
+  const lastRotDegRef = useRef<{ 1: number | null; 2: number | null }>({ 1: null, 2: null });
   const [windowSec, setWindowSec] = useState<number>(isPhoneMode ? 12 : 16);
   const windowSecRef = useRef<number>(isPhoneMode ? 12 : 16);
   const pinchDistRef = useRef<number | null>(null);
@@ -154,13 +155,15 @@ export function WaveformView({
       const highColor = deck === 1 ? '#d6f7ff' : '#f5d0fe';
       const squareColor = deck === 1 ? '#22d3ee' : '#c084fc';
 
-      // Smooth playhead prediction tightly anchored to VirtualDJ MIDI CC 118/119
+      // Smooth playhead locked directly to VirtualDJ's real platter rotation (0.014s precision!)
+      // and macro position CC 118/119 (snaps immediately on seeks / cues / track loads).
       const rawPos = fb.position[deck] ?? 0;
+      const rotDeg = fb.rotationDeg[deck];
       const duration = wave?.durationSeconds ?? 0;
       const coast = coastRef.current[deck];
       const isScrubbing = scrubRef.current.deck === deck;
 
-      // Handle Free Spin waveform inertia (works when paused OR playing!)
+      // 1. Handle Free Spin waveform inertia (silky long glide when paused OR playing!)
       if (coast.active && !isScrubbing) {
         if (!sensitivityRef.current.freeSpin) {
           coast.active = false;
@@ -172,19 +175,12 @@ export function WaveformView({
           const whole = Math.trunc(coast.accum);
           if (whole !== 0) {
             coast.accum -= whole;
-            const clamped = Math.max(-16, Math.min(16, whole));
+            const clamped = Math.max(-18, Math.min(18, whole));
             sendCC(1, deck === 1 ? 10 : 20, 64 + clamped);
-            if (duration > 0) {
-              const deltaSec = (clamped / 128) * 1.8;
-              smoothPosRef.current[deck] = Math.max(
-                0,
-                Math.min(1, smoothPosRef.current[deck] + deltaSec / duration)
-              );
-            }
           }
-          // Smooth slipmat deceleration
-          coast.vel *= Math.exp(-3.4 * dt);
-          if (Math.abs(coast.vel) < 6) {
+          // Gentle slipmat decay (~2.5-3.5s long smooth roll-off)
+          coast.vel *= Math.exp(-1.55 * dt);
+          if (Math.abs(coast.vel) < 4) {
             coast.active = false;
             coast.vel = 0;
             coast.accum = 0;
@@ -193,25 +189,44 @@ export function WaveformView({
         }
       }
 
+      // 2. Micro-precision tracking from VirtualDJ's live ROTATION_1/2 (CC 60/61, 128 ticks per 1.8s rev!)
+      let gotRotDelta = false;
+      if (rotDeg !== null && duration > 0) {
+        const prevRot = lastRotDegRef.current[deck];
+        if (prevRot !== null) {
+          let dDeg = rotDeg - prevRot;
+          if (dDeg > 180) dDeg -= 360;
+          if (dDeg < -180) dDeg += 360;
+          // Ignore tiny 1-tick backward jitter when moving steadily forward
+          if (Math.abs(dDeg) > 0.01 && Math.abs(dDeg) < 90) {
+            const deltaSec = (dDeg / 360) * 1.8;
+            smoothPosRef.current[deck] = Math.max(
+              0,
+              Math.min(1, smoothPosRef.current[deck] + deltaSec / duration)
+            );
+            gotRotDelta = true;
+          }
+        }
+        lastRotDegRef.current[deck] = rotDeg;
+      }
+
+      // 3. Macro-position anchoring from VirtualDJ's CC 118/119 (snaps on seek / cue / loop / initial load)
       if (Math.abs(rawPos - lastSyncPosRef.current[deck]) > 0.0001) {
         const diff = Math.abs(rawPos - smoothPosRef.current[deck]);
-        // Re-snap tightly on seeks/cues/loops or when paused so wave always matches VirtualDJ
-        if (diff > 0.014 || !isPlaying || duration <= 0) {
-          if (!isScrubbing && !coast.active) {
-            smoothPosRef.current[deck] = rawPos;
-          }
+        // Only hard-snap when significantly out of sync (> 1.6% of track) or right on initial load
+        if (diff > 0.016 || lastSyncPosRef.current[deck] === 0 || duration <= 0) {
+          smoothPosRef.current[deck] = rawPos;
         } else if (!isScrubbing && !coast.active) {
-          smoothPosRef.current[deck] += (rawPos - smoothPosRef.current[deck]) * 0.45;
+          // Very gentle drift correction without causing visible jumps
+          smoothPosRef.current[deck] += (rawPos - smoothPosRef.current[deck]) * 0.12;
         }
         lastSyncPosRef.current[deck] = rawPos;
-      } else if (isPlaying && duration > 0 && !isScrubbing && !coast.active) {
+      } else if (isPlaying && duration > 0 && !gotRotDelta && !isScrubbing && !coast.active) {
+        // Fallback clock only when no rotation tick arrived this frame
         const pitchVal = fb.controlValues[deck === 1 ? 'd1-pitch' : 'd2-pitch'] ?? 64;
         const pitchPct = ((pitchVal - 64) / 63) * (fb.pitchRange || 50);
         const rate = Math.max(0.1, 1 + pitchPct / 100);
         smoothPosRef.current[deck] = Math.min(1, smoothPosRef.current[deck] + (dt * rate) / duration);
-      } else if (!isPlaying && !isScrubbing && !coast.active && Math.abs(rawPos - smoothPosRef.current[deck]) > 0.008) {
-        // Keep paused wave locked directly to VirtualDJ's position
-        smoothPosRef.current[deck] += (rawPos - smoothPosRef.current[deck]) * 0.35;
       }
 
       const pos = Math.max(0, Math.min(1, smoothPosRef.current[deck]));
@@ -472,27 +487,17 @@ export function WaveformView({
     s.lastX = e.clientX;
     s.lastTs = now;
 
-    // Dragging wave LEFT moves song FORWARD (+); dragging RIGHT rewinds (-)
-    const deltaStepsF = -dx * 0.28;
+    // Responsive scrub scaling so slow drag & fast flick both feel like real vinyl
+    const deltaStepsF = -dx * 0.48;
     const instVel = deltaStepsF / dtSec;
-    s.velStepsPerSec = s.velStepsPerSec * 0.55 + instVel * 0.45;
+    s.velStepsPerSec = s.velStepsPerSec * 0.45 + instVel * 0.55;
     s.accum += deltaStepsF;
 
     const wholeSteps = Math.trunc(s.accum);
     if (wholeSteps !== 0) {
       s.accum -= wholeSteps;
-      const clamped = Math.max(-16, Math.min(16, wholeSteps));
+      const clamped = Math.max(-18, Math.min(18, wholeSteps));
       sendCC(1, deck === 1 ? 10 : 20, 64 + clamped);
-
-      // Instant local visual playhead shift matching 33.3 RPM (1.8s/rev)
-      const wave = feedbackRef.current.waveforms[deck];
-      if (wave && wave.durationSeconds > 0) {
-        const deltaSec = (clamped / 128) * 1.8;
-        smoothPosRef.current[deck] = Math.max(
-          0,
-          Math.min(1, smoothPosRef.current[deck] + deltaSec / wave.durationSeconds)
-        );
-      }
     }
   };
 
@@ -514,10 +519,10 @@ export function WaveformView({
     const releaseVel = s.velStepsPerSec;
     scrubRef.current = { deck: null, pointerId: null, lastX: 0, lastTs: 0, velStepsPerSec: 0, accum: 0 };
 
-    // If Free Spin is ON and the user flicked fast enough, keep gliding smoothly (paused OR playing!)
-    if (sensitivityRef.current.freeSpin && Math.abs(releaseVel) >= 22) {
+    // If Free Spin is ON and the user flicked, glide smoothly for ~2.5-3.5s (paused OR playing!)
+    if (sensitivityRef.current.freeSpin && Math.abs(releaseVel) >= 10) {
       coastRef.current[deck] = {
-        vel: Math.max(-320, Math.min(320, releaseVel)),
+        vel: Math.max(-420, Math.min(420, releaseVel * 1.15)),
         accum: 0,
         active: true,
       };
