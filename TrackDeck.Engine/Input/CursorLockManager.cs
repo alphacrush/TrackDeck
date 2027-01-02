@@ -23,6 +23,7 @@ public sealed class CursorLockManager : IDisposable
     private int _lastRightClickY;
     private long _suppressRightUpUntilMs;
     private bool _ctrlShiftLLatch;
+    private bool _ctrlShiftHLatch;
     private bool _disposed;
 
     private const long DoubleClickMaxMs = 420;
@@ -32,6 +33,7 @@ public sealed class CursorLockManager : IDisposable
     public bool DoubleClickToggleEnabled => _doubleClickToggleEnabled;
 
     public event Action<bool>? LockStateChanged;
+    public event Action? HudToggleRequested;
     public event Action<string>? LogMessage;
 
     public CursorLockManager()
@@ -221,6 +223,27 @@ public sealed class CursorLockManager : IDisposable
                     {
                         _ctrlShiftLLatch = true;
                         Toggle();
+                        return (IntPtr)1;
+                    }
+                }
+            }
+
+            // Global hotkey: Ctrl+Shift+H toggles floating HUD overlay
+            if (vkCode == NativeMethods.VK_H)
+            {
+                if (isKeyUp)
+                {
+                    _ctrlShiftHLatch = false;
+                }
+                else if (isKeyDown && !_ctrlShiftHLatch)
+                {
+                    var ctrlDown = (NativeMethods.GetAsyncKeyState(NativeMethods.VK_CONTROL) & 0x8000) != 0;
+                    var shiftDown = (NativeMethods.GetAsyncKeyState(NativeMethods.VK_SHIFT) & 0x8000) != 0;
+
+                    if (ctrlDown && shiftDown)
+                    {
+                        _ctrlShiftHLatch = true;
+                        HudToggleRequested?.Invoke();
                         return (IntPtr)1;
                     }
                 }

@@ -165,6 +165,13 @@ public partial class MainWindow : Window
                 _hudOverlay.HideOverlay();
             PostStatus();
         });
+        _cursorLock.HudToggleRequested += () => Dispatcher.BeginInvoke(() =>
+        {
+            SetHudOverlayEnabled(!_hudOverlayEnabled);
+            PostLog("info", _hudOverlayEnabled
+                ? "Floating HUD overlay ENABLED (Ctrl+Shift+H)."
+                : "Floating HUD overlay DISABLED (Ctrl+Shift+H).");
+        });
         _cursorLock.LogMessage += msg => PostLog("info", msg);
 
         _midi.ConnectionStateChanged += () => Dispatcher.BeginInvoke(() => PostStatus());
@@ -676,12 +683,7 @@ public partial class MainWindow : Window
                 case "setHudOverlay":
                     if (!fromPhone && message.Enabled.HasValue)
                     {
-                        _hudOverlayEnabled = message.Enabled.Value;
-                        if (_hudOverlayEnabled && _cursorLock.IsLocked)
-                            _hudOverlay.ShowOverlay();
-                        else
-                            _hudOverlay.HideOverlay();
-                        PostStatus();
+                        SetHudOverlayEnabled(message.Enabled.Value);
                     }
                     break;
             }
@@ -690,6 +692,16 @@ public partial class MainWindow : Window
         {
             PostLog("warn", $"Invalid {(fromPhone ? "phone" : "WebView")} message: {ex.Message}");
         }
+    }
+
+    private void SetHudOverlayEnabled(bool enabled)
+    {
+        _hudOverlayEnabled = enabled;
+        if (_hudOverlayEnabled && _cursorLock.IsLocked)
+            _hudOverlay.ShowOverlay();
+        else
+            _hudOverlay.HideOverlay();
+        PostStatus();
     }
 
     private void InstallVdjMapping()

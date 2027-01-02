@@ -45,10 +45,10 @@
 2. Install and open **[loopMIDI](https://www.tobias-erichsen.de/software/loopmidi.html)** and create a virtual MIDI port named **`TrackDeck`** *(Note: the all-in-one installer handles this automatically).*
 3. Run `TrackDeck.exe` (or `TrackDeck.Engine.exe`) and click **Settings → Install VDJ** to copy `TrackDeck_Device.xml` and `TrackDeck_Mapper.xml` into `Documents\VirtualDJ\`.
 4. Open **VirtualDJ** and verify **`TRACKDECK`** appears under **Settings → Controllers**.
-5. Press **`Ctrl+Shift+L`** (or **Double Right-Click**) to lock the trackpad and start DJing. Press **`Esc`** anytime to immediately release the cursor lock.
+5. Press **`Ctrl+Shift+L`** (or **Double Right-Click**) to lock the trackpad and start DJing. Press **`Ctrl+Shift+H`** anytime to toggle the floating **HUD** overlay, and press **`Esc`** to immediately release the cursor lock.
 
 > **Windows SmartScreen Note:** Because TrackDeck is an indie unsigned release, Windows may show **"Windows protected your PC / Unknown publisher"** when running `TrackDeck-Setup.exe`. Click **More info → Run anyway**.  
-> **SHA-256 (`TrackDeck-Setup.exe` v1.0.0):** `11F9EFFB10F543BA415B095289EBB56A0EF8227AA49F2AD3015BEF15804725AD`
+> **SHA-256 (`TrackDeck-Setup.exe` v1.0.1):** `834F5D14D5EC8177535977B7B76B51974676A0E143F583FD975F4D18F57F0322`
 
 ---
 

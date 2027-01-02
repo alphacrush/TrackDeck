@@ -47,6 +47,7 @@ internal static class NativeMethods
     public const int VK_SHIFT = 0x10;
     public const int VK_CONTROL = 0x11;
     public const int VK_ESCAPE = 0x1B;
+    public const int VK_H = 0x48;
     public const int VK_L = 0x4C;
 
     public enum HIDP_REPORT_TYPE

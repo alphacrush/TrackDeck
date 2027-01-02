@@ -232,8 +232,8 @@ export function TopStatusBar({
           onClick={onToggleHudOverlay}
           title={
             status.hudOverlay
-              ? 'Floating Touchpad HUD ON (shows glowing finger dots over VirtualDJ while locked)'
-              : 'Floating Touchpad HUD OFF'
+              ? 'Floating Touchpad HUD ON · Ctrl+Shift+H to hide (shows glowing finger dots over VirtualDJ while locked)'
+              : 'Floating Touchpad HUD OFF · Ctrl+Shift+H to show'
           }
           className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition ${
             status.hudOverlay
