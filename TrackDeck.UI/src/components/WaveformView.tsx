@@ -27,65 +27,51 @@ function drawBandSilhouette(
   w: number,
   h: number,
   maxAmpFrac: number,
-  fillStyle: string,
-  pixelStep: number
+  fillStyle: string
 ) {
   const n = arr.length;
   if (n < 2) return;
 
   const midY = h * 0.5;
   const maxHalfH = h * maxAmpFrac;
-  const invW = windowFrac / w;
   const nMinus1 = n - 1;
 
-  ctx.beginPath();
-  // Smooth top contour left -> right (zero allocations, quadratic smoothing for rounded VirtualDJ ripples!)
-  let prevX = 0;
-  let prevY = midY;
-  let started = false;
-  for (let x = 0; x <= w; x += pixelStep) {
-    const frac = startFrac + x * invW;
-    let halfH = 0;
-    if (frac >= 0 && frac <= 1) {
-      const idxF = frac * nMinus1;
-      const i0 = idxF | 0;
-      const i1 = i0 < nMinus1 ? i0 + 1 : nMinus1;
-      const t = idxF - i0;
-      const val = (arr[i0] + (arr[i1] - arr[i0]) * t) * (1 / 255);
-      halfH = val * maxHalfH;
-      if (halfH < 0.5) halfH = 0.5;
-    }
-    const y = midY - halfH;
-    if (!started) {
-      ctx.moveTo(x, y);
-      started = true;
-    } else {
-      ctx.quadraticCurveTo(prevX, prevY, (prevX + x) * 0.5, (prevY + y) * 0.5);
-    }
-    prevX = x;
-    prevY = y;
-  }
-  ctx.lineTo(prevX, prevY);
+  // Compute exact visible bucket range and step cleanly in BUCKET SPACE (eliminates scrolling flicker/aliasing!)
+  const iStart = Math.max(0, Math.floor(startFrac * nMinus1) - 1);
+  const iEnd = Math.min(nMinus1, Math.ceil((startFrac + windowFrac) * nMinus1) + 1);
+  const visibleCount = iEnd - iStart + 1;
+  if (visibleCount < 2) return;
 
-  // Smooth bottom contour right -> left
-  for (let x = w - (w % pixelStep); x >= 0; x -= pixelStep) {
-    const frac = startFrac + x * invW;
-    let halfH = 0;
-    if (frac >= 0 && frac <= 1) {
-      const idxF = frac * nMinus1;
-      const i0 = idxF | 0;
-      const i1 = i0 < nMinus1 ? i0 + 1 : nMinus1;
-      const t = idxF - i0;
-      const val = (arr[i0] + (arr[i1] - arr[i0]) * t) * (1 / 255);
-      halfH = val * maxHalfH;
-      if (halfH < 0.5) halfH = 0.5;
+  // Limit max vertices drawn to ~w/2 when zoomed far out; draw EVERY bucket 1:1 when zoomed in!
+  const bucketStep = Math.max(1, Math.floor(visibleCount / Math.max(180, w * 0.55)));
+  const scaleX = w / windowFrac;
+  const ampScale = maxHalfH * (1 / 255);
+
+  ctx.beginPath();
+  // Top half left -> right (locked to true sample index => ZERO shimmer/flicker!)
+  let first = true;
+  let lastI = iStart;
+  for (let i = iStart; i <= iEnd; i += bucketStep) {
+    const frac = i / nMinus1;
+    const x = (frac - startFrac) * scaleX;
+    let halfH = arr[i] * ampScale;
+    if (halfH < 0.5) halfH = 0.5;
+    if (first) {
+      ctx.moveTo(x, midY - halfH);
+      first = false;
+    } else {
+      ctx.lineTo(x, midY - halfH);
     }
-    const y = midY + halfH;
-    ctx.quadraticCurveTo(prevX, prevY, (prevX + x) * 0.5, (prevY + y) * 0.5);
-    prevX = x;
-    prevY = y;
+    lastI = i;
   }
-  ctx.lineTo(prevX, prevY);
+  // Bottom half right -> left
+  for (let i = lastI; i >= iStart; i -= bucketStep) {
+    const frac = i / nMinus1;
+    const x = (frac - startFrac) * scaleX;
+    let halfH = arr[i] * ampScale;
+    if (halfH < 0.5) halfH = 0.5;
+    ctx.lineTo(x, midY + halfH);
+  }
   ctx.closePath();
   ctx.fillStyle = fillStyle;
   ctx.fill();
@@ -99,8 +85,7 @@ function drawHighTransients(
   w: number,
   h: number,
   maxAmpFrac: number,
-  fillStyle: string,
-  pixelStep: number
+  fillStyle: string
 ) {
   const n = arr.length;
   if (n < 2) return;
@@ -108,26 +93,27 @@ function drawHighTransients(
   const midY = h * 0.5;
   const maxHalfH = h * maxAmpFrac;
   const threshold = 0.34;
-  const invW = windowFrac / w;
   const nMinus1 = n - 1;
+  const iStart = Math.max(0, Math.floor(startFrac * nMinus1) - 1);
+  const iEnd = Math.min(nMinus1, Math.ceil((startFrac + windowFrac) * nMinus1) + 1);
+  const visibleCount = iEnd - iStart + 1;
+  if (visibleCount < 2) return;
+
+  const bucketStep = Math.max(1, Math.floor(visibleCount / Math.max(180, w * 0.6)));
+  const scaleX = w / windowFrac;
+  const barW = Math.max(1.2, (bucketStep / nMinus1) * scaleX * 0.92);
 
   ctx.fillStyle = fillStyle;
-  for (let x = 0; x <= w; x += pixelStep) {
-    const frac = startFrac + x * invW;
-    if (frac < 0 || frac > 1) continue;
-
-    const idxF = frac * nMinus1;
-    const i0 = idxF | 0;
-    const i1 = i0 < nMinus1 ? i0 + 1 : nMinus1;
-    const t = idxF - i0;
-    const raw = (arr[i0] + (arr[i1] - arr[i0]) * t) * (1 / 255);
+  for (let i = iStart; i <= iEnd; i += bucketStep) {
+    const raw = arr[i] * (1 / 255);
     if (raw <= threshold) continue;
 
     const norm = (raw - threshold) / (1 - threshold);
     const halfH = Math.pow(norm, 1.35) * maxHalfH;
     if (halfH < 0.8) continue;
 
-    ctx.fillRect(x, midY - halfH, Math.max(1, pixelStep * 0.92), halfH * 2);
+    const x = (i / nMinus1 - startFrac) * scaleX;
+    ctx.fillRect(x, midY - halfH, barW, halfH * 2);
   }
 }
 
@@ -348,13 +334,11 @@ export function WaveformView({
             const lowArr = wave.low;
             const midArr = wave.mid.length > 1 ? wave.mid : wave.low;
             const highArr = wave.high;
-            const pxStep = Math.max(2, Math.round(2.5 * dpr));
-
-            // 1. Layered Bass -> Mid smooth rounded body, then gated crisp High transient spikes ONLY
-            drawBandSilhouette(ctx, lowArr, startFrac, windowFrac, w, h, 0.41, bassColor, pxStep);
-            drawBandSilhouette(ctx, midArr, startFrac, windowFrac, w, h, 0.33, midColor, pxStep);
+            // 1. Layered Bass -> Mid smooth body locked to true audio bucket coordinates (ZERO flicker!)
+            drawBandSilhouette(ctx, lowArr, startFrac, windowFrac, w, h, 0.41, bassColor);
+            drawBandSilhouette(ctx, midArr, startFrac, windowFrac, w, h, 0.33, midColor);
             if (highArr.length > 1) {
-              drawHighTransients(ctx, highArr, startFrac, windowFrac, w, h, 0.31, highColor, pxStep);
+              drawHighTransients(ctx, highArr, startFrac, windowFrac, w, h, 0.31, highColor);
             }
 
             // Soft darkened veil over already-played side (left of playhead) so upcoming beats pop
@@ -435,9 +419,8 @@ export function WaveformView({
           if (wave && wave.low.length > 0) {
             const lowArr = wave.low;
             const midArr = wave.mid.length > 1 ? wave.mid : wave.low;
-            const step = Math.max(2, Math.round(2.5 * dpr));
-            drawBandSilhouette(ctx, lowArr, 0, 1, w, h, 0.44, bassColor, step);
-            drawBandSilhouette(ctx, midArr, 0, 1, w, h, 0.32, midColor, step);
+            drawBandSilhouette(ctx, lowArr, 0, 1, w, h, 0.44, bassColor);
+            drawBandSilhouette(ctx, midArr, 0, 1, w, h, 0.32, midColor);
 
             // Played veil
             ctx.fillStyle = 'rgba(0,0,0,0.34)';

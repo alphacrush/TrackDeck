@@ -25,7 +25,7 @@ public sealed class WaveformExtractor
         try { lastWriteUtc = File.GetLastWriteTimeUtc(filePath); }
         catch { return null; }
 
-        var cacheKey = $"{filePath}|{lastWriteUtc.Ticks}|hd10k-b64";
+        var cacheKey = $"{filePath}|{lastWriteUtc.Ticks}|hd10k-rms-v3";
         if (_cache.TryGetValue(cacheKey, out var cached))
         {
             return cached with
@@ -127,6 +127,22 @@ public sealed class WaveformExtractor
                 if (bLow > maxLow) maxLow = bLow;
                 if (bMid > maxMid) maxMid = bMid;
                 if (bHigh > maxHigh) maxHigh = bHigh;
+            }
+
+            // Light smoothing pass on Low & Mid so envelopes look solid and silky (no jagged strobe spikes).
+            // Keep High untouched so hi-hats/claps/snares stay razor sharp.
+            for (var pass = 0; pass < 2; pass++)
+            {
+                float prevL = rawLow[0], prevM = rawMid[0];
+                for (var i = 1; i < bucketCount - 1; i++)
+                {
+                    var curL = rawLow[i];
+                    var curM = rawMid[i];
+                    rawLow[i] = prevL * 0.22f + curL * 0.56f + rawLow[i + 1] * 0.22f;
+                    rawMid[i] = prevM * 0.22f + curM * 0.56f + rawMid[i + 1] * 0.22f;
+                    prevL = curL;
+                    prevM = curM;
+                }
             }
 
             var qLow = new byte[bucketCount];
