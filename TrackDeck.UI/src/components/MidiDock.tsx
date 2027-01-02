@@ -82,6 +82,14 @@ export function MidiDock({
         >
           Test MIDI
         </button>
+        {status.appVersion && (
+          <span
+            className="tabular-nums text-zinc-600"
+            title={`TrackDeck version v${status.appVersion}`}
+          >
+            v{status.appVersion}
+          </span>
+        )}
       </div>
     </footer>
   );

@@ -29,6 +29,7 @@ export interface EngineStatus {
   phoneConnectedCount: number;
   phoneUrls: string[];
   envMode: string;
+  appVersion?: string;
 }
 
 export interface MidiSentEvent {

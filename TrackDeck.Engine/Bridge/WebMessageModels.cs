@@ -38,7 +38,8 @@ public sealed record StatusMessage(
     [property: JsonPropertyName("phoneServerRunning")] bool PhoneServerRunning,
     [property: JsonPropertyName("phoneConnectedCount")] int PhoneConnectedCount,
     [property: JsonPropertyName("phoneUrls")] IReadOnlyList<string> PhoneUrls,
-    [property: JsonPropertyName("envMode")] string EnvMode
+    [property: JsonPropertyName("envMode")] string EnvMode,
+    [property: JsonPropertyName("appVersion")] string AppVersion
 );
 
 public sealed record MidiInMessage(

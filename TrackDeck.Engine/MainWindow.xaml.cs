@@ -913,10 +913,11 @@ public partial class MainWindow : Window
             _phoneServer?.ConnectedCount ?? 0,
             _phoneServer?.GetLanUrls() ?? Array.Empty<string>(),
 #if DEBUG
-            "Debug"
+            "Debug",
 #else
-            "Release"
+            "Release",
 #endif
+            _updater.CurrentVersion
         );
 
         PostJson(status);

@@ -38,6 +38,7 @@ const INITIAL_STATUS: EngineStatus = {
   phoneConnectedCount: 0,
   phoneUrls: [],
   envMode: 'Browser',
+  appVersion: '',
 };
 
 function createInitialFeedback(): DeckFeedbackState {
@@ -354,6 +355,7 @@ export function useTrackDeckBridge() {
             phoneConnectedCount: payload.phoneConnectedCount ?? 0,
             phoneUrls: payload.phoneUrls ?? [],
             envMode: payload.envMode,
+            appVersion: payload.appVersion ?? '',
           });
           break;
 
