@@ -13,7 +13,11 @@ namespace TrackDeck.Engine.Remote;
 public sealed class VirtualDjTrackReader
 {
     private readonly string _settingsPath;
+    private readonly string _databasePath;
     private DateTime _lastSettingsWriteUtc;
+    private DateTime _lastDbWriteUtc;
+    private Dictionary<string, string> _dbTitleAuthorToPath = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, string> _dbTitleToPath = new(StringComparer.OrdinalIgnoreCase);
     private string _lastSig = string.Empty;
 
     public TrackInfoPayload? CurrentDeck1 { get; private set; }
@@ -29,6 +33,7 @@ public sealed class VirtualDjTrackReader
     {
         var docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         _settingsPath = Path.Combine(docs, "VirtualDJ", "settings.xml");
+        _databasePath = Path.Combine(docs, "VirtualDJ", "database.xml");
     }
 
     public bool HasActiveTrackData => CurrentDeck1 is not null || CurrentDeck2 is not null;
@@ -80,12 +85,12 @@ public sealed class VirtualDjTrackReader
             var d1Title = CleanTitle(vars.GetValueOrDefault("$td_d1"));
             var d1Artist = vars.GetValueOrDefault("$td_a1") ?? string.Empty;
             var d1Bpm = ParseBpm(vars.GetValueOrDefault("$td_b1"));
-            var d1Path = CleanPath(vars.GetValueOrDefault("$td_f1"));
+            var d1Path = ResolveExactFilePath(d1Title, d1Artist, CleanPath(vars.GetValueOrDefault("$td_f1")));
 
             var d2Title = CleanTitle(vars.GetValueOrDefault("$td_d2"));
             var d2Artist = vars.GetValueOrDefault("$td_a2") ?? string.Empty;
             var d2Bpm = ParseBpm(vars.GetValueOrDefault("$td_b2"));
-            var d2Path = CleanPath(vars.GetValueOrDefault("$td_f2"));
+            var d2Path = ResolveExactFilePath(d2Title, d2Artist, CleanPath(vars.GetValueOrDefault("$td_f2")));
 
             CurrentDeck1 = d1Title is not null ? new TrackInfoPayload(d1Title, d1Artist, d1Bpm) : null;
             CurrentDeck2 = d2Title is not null ? new TrackInfoPayload(d2Title, d2Artist, d2Bpm) : null;
@@ -151,6 +156,91 @@ public sealed class VirtualDjTrackReader
             return null;
 
         return title;
+    }
+
+    private string? ResolveExactFilePath(string? title, string artist, string? rawPath)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+            return null;
+
+        // 1. Trust $td_f1 / $td_f2 ONLY if the file exists AND matches the current song title
+        if (!string.IsNullOrWhiteSpace(rawPath) && File.Exists(rawPath))
+        {
+            var baseName = Path.GetFileNameWithoutExtension(rawPath);
+            if (baseName.Contains(title, StringComparison.OrdinalIgnoreCase) ||
+                title.Contains(baseName, StringComparison.OrdinalIgnoreCase))
+            {
+                return rawPath;
+            }
+        }
+
+        // 2. Fallback: exact lookup from VirtualDJ's database.xml (Title + Author, then Title)
+        EnsureDatabaseIndex();
+        if (!string.IsNullOrWhiteSpace(artist) &&
+            _dbTitleAuthorToPath.TryGetValue($"{title}|{artist}", out var exactMatch) &&
+            File.Exists(exactMatch))
+        {
+            return exactMatch;
+        }
+        if (_dbTitleToPath.TryGetValue(title, out var titleMatch) && File.Exists(titleMatch))
+        {
+            return titleMatch;
+        }
+
+        // 3. Last resort: return rawPath if it exists
+        return !string.IsNullOrWhiteSpace(rawPath) && File.Exists(rawPath) ? rawPath : null;
+    }
+
+    private void EnsureDatabaseIndex()
+    {
+        if (!File.Exists(_databasePath))
+            return;
+
+        DateTime writeUtc;
+        try { writeUtc = File.GetLastWriteTimeUtc(_databasePath); }
+        catch { return; }
+
+        if (writeUtc == _lastDbWriteUtc && _dbTitleToPath.Count > 0)
+            return;
+
+        try
+        {
+            using var fs = new FileStream(_databasePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var doc = XDocument.Load(fs);
+            var byTitleAuthor = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var byTitle = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var song in doc.Descendants("Song"))
+            {
+                var fp = song.Attribute("FilePath")?.Value;
+                if (string.IsNullOrWhiteSpace(fp)) continue;
+
+                var tags = song.Element("Tags");
+                var t = tags?.Attribute("Title")?.Value;
+                var a = tags?.Attribute("Author")?.Value ?? string.Empty;
+
+                if (!string.IsNullOrWhiteSpace(t))
+                {
+                    byTitle.TryAdd(t.Trim(), fp);
+                    if (!string.IsNullOrWhiteSpace(a))
+                        byTitleAuthor.TryAdd($"{t.Trim()}|{a.Trim()}", fp);
+                }
+                else
+                {
+                    var fallbackTitle = Path.GetFileNameWithoutExtension(fp);
+                    if (!string.IsNullOrWhiteSpace(fallbackTitle))
+                        byTitle.TryAdd(fallbackTitle.Trim(), fp);
+                }
+            }
+
+            _dbTitleAuthorToPath = byTitleAuthor;
+            _dbTitleToPath = byTitle;
+            _lastDbWriteUtc = writeUtc;
+        }
+        catch
+        {
+            // Ignore transient read locks
+        }
     }
 
     private static string? CleanPath(string? path)

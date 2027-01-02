@@ -185,6 +185,6 @@
   <map value="FB_POS_2"         action="deck 2 get_position" />
 
   <!-- Live Per-Deck Metadata Sync (Deck 1 & Deck 2 exact title/artist/base BPM/filepath saved ONLY on track change) -->
-  <map value="ONINIT" action="repeat_start 'td_deck_sync' 400ms &amp; (var_equal '@$td_d1' `deck 1 get_title` ? nothing : set '@$td_d1' `deck 1 get_title` &amp; set '@$td_a1' `deck 1 get_artist` &amp; set '@$td_b1' `deck 1 get_bpm absolute` &amp; set '@$td_f1' `deck 1 get_filepath` &amp; set '@$td_dirty' 1) &amp; (var_equal '@$td_d2' `deck 2 get_title` ? nothing : set '@$td_d2' `deck 2 get_title` &amp; set '@$td_a2' `deck 2 get_artist` &amp; set '@$td_b2' `deck 2 get_bpm absolute` &amp; set '@$td_f2' `deck 2 get_filepath` &amp; set '@$td_dirty' 1) &amp; (var_equal '@$td_dirty' 1 ? set '@$td_dirty' 0 &amp; save_config : nothing)" />
+  <map value="ONINIT" action="repeat_start 'td_deck_sync' 400ms &amp; (var_equal '@$td_d1' `deck 1 get_title` ? nothing : set '@$td_d1' `deck 1 get_title` &amp; set '@$td_a1' `deck 1 get_artist` &amp; set '@$td_b1' `deck 1 get_bpm absolute` &amp; set '@$td_f1' `deck 1 get_loaded_song 'filepath'` &amp; set '@$td_dirty' 1) &amp; (var_equal '@$td_d2' `deck 2 get_title` ? nothing : set '@$td_d2' `deck 2 get_title` &amp; set '@$td_a2' `deck 2 get_artist` &amp; set '@$td_b2' `deck 2 get_bpm absolute` &amp; set '@$td_f2' `deck 2 get_loaded_song 'filepath'` &amp; set '@$td_dirty' 1) &amp; (var_equal '@$td_dirty' 1 ? set '@$td_dirty' 0 &amp; save_config : nothing)" />
 
 </mapper>
