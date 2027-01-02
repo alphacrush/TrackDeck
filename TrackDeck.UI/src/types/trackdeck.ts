@@ -98,6 +98,22 @@ export interface TrackInfoEvent {
   timestamp: number;
 }
 
+export interface WaveformDataEvent {
+  type: 'waveformData';
+  deck: 1 | 2;
+  title: string;
+  durationSeconds: number;
+  peaks: number[];
+  timestamp: number;
+}
+
+export interface DeckWaveformState {
+  title: string;
+  durationSeconds: number;
+  peaks: number[];
+  updatedAt: number;
+}
+
 export interface MixerModeEvent {
   type: 'mixerMode';
   mode: MixerMode;
@@ -160,6 +176,11 @@ export interface DeckFeedbackState {
   pads: Record<number, boolean>;
   hasPadFeedback: { 1: boolean; 2: boolean };
   mixerMode: MixerMode;
+  // Live song position (0.0..1.0) & real extracted waveforms
+  position: { 1: number; 2: number };
+  lastPositionAt: { 1: number; 2: number };
+  waveforms: { 1: DeckWaveformState | null; 2: DeckWaveformState | null };
+  waveformsVersion: number;
   // Direct peer mirror state (so empty decks visibly mirror Play/Cue/Sync, Pads, and Jog between Phone & Laptop)
   peerPressed: Record<number, boolean>;
   peerJogDelta: { 1: number; 2: number };
@@ -198,6 +219,7 @@ export type IncomingEngineMessage =
   | MidiSentEvent
   | MidiInEvent
   | TrackInfoEvent
+  | WaveformDataEvent
   | MixerModeEvent
   | StateSnapshotEvent
   | ControlSyncEvent

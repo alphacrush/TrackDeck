@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
+using TrackDeck.Engine.Audio;
 using TrackDeck.Engine.Bridge;
 using TrackDeck.Engine.Input;
 using TrackDeck.Engine.Midi;
@@ -25,7 +26,12 @@ public partial class MainWindow : Window
     private readonly MidiEngine _midi = new();
     private readonly TouchOverlayWindow _hudOverlay = new();
     private readonly VirtualDjTrackReader _trackReader = new();
+    private readonly WaveformExtractor _waveformExtractor = new();
     private readonly AutoUpdater _updater = new();
+    private WaveformDataMessage? _lastWave1;
+    private WaveformDataMessage? _lastWave2;
+    private string? _lastWavePath1;
+    private string? _lastWavePath2;
     private readonly DispatcherTimer _statusTimer;
     private readonly DispatcherTimer _midiRescanTimer;
     private readonly DispatcherTimer _trackPollTimer;
@@ -326,6 +332,8 @@ public partial class MainWindow : Window
             }
             PostJson(msg);
             BroadcastToPhones(msg);
+            QueueWaveformExtract(1, _trackReader.CurrentDeck1Path, msg.Deck1?.Title);
+            QueueWaveformExtract(2, _trackReader.CurrentDeck2Path, msg.Deck2?.Title);
         });
         _trackPollTimer = new DispatcherTimer
         {
@@ -577,6 +585,16 @@ public partial class MainWindow : Window
                         PostJson(info);
                         BroadcastToPhones(info);
                     }
+                    if (_lastWave1 is not null)
+                    {
+                        PostJson(_lastWave1);
+                        BroadcastToPhones(_lastWave1);
+                    }
+                    if (_lastWave2 is not null)
+                    {
+                        PostJson(_lastWave2);
+                        BroadcastToPhones(_lastWave2);
+                    }
                     break;
 
                 case "toggleLock":
@@ -719,6 +737,41 @@ public partial class MainWindow : Window
         else
             _hudOverlay.HideOverlay();
         PostStatus();
+    }
+
+    private void QueueWaveformExtract(int deck, string? filePath, string? title)
+    {
+        var lastPath = deck == 1 ? _lastWavePath1 : _lastWavePath2;
+        if (string.Equals(lastPath, filePath, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        if (deck == 1) _lastWavePath1 = filePath;
+        else _lastWavePath2 = filePath;
+
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            var empty = new WaveformDataMessage("waveformData", deck, title ?? string.Empty, 0, Array.Empty<int>(), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            if (deck == 1) _lastWave1 = null;
+            else _lastWave2 = null;
+            PostJson(empty);
+            BroadcastToPhones(empty);
+            return;
+        }
+
+        _ = Task.Run(() =>
+        {
+            var wave = _waveformExtractor.ExtractForDeck(deck, filePath, title);
+            if (wave is null)
+                return;
+
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (deck == 1) _lastWave1 = wave;
+                else _lastWave2 = wave;
+                PostJson(wave);
+                BroadcastToPhones(wave);
+            });
+        });
     }
 
     private void InstallVdjMapping()

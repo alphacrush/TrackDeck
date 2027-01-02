@@ -72,6 +72,15 @@ public sealed record MixerModeMessage(
     [property: JsonPropertyName("timestamp")] long Timestamp
 );
 
+public sealed record WaveformDataMessage(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("deck")] int Deck,
+    [property: JsonPropertyName("title")] string Title,
+    [property: JsonPropertyName("durationSeconds")] double DurationSeconds,
+    [property: JsonPropertyName("peaks")] int[] Peaks,
+    [property: JsonPropertyName("timestamp")] long Timestamp
+);
+
 public sealed record StateSnapshotMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("values")] IReadOnlyDictionary<string, int> Values,

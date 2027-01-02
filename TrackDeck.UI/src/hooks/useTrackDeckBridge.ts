@@ -67,6 +67,10 @@ function createInitialFeedback(): DeckFeedbackState {
     pads: {},
     hasPadFeedback: { 1: false, 2: false },
     mixerMode: 'eq',
+    position: { 1: 0, 2: 0 },
+    lastPositionAt: { 1: 0, 2: 0 },
+    waveforms: { 1: null, 2: null },
+    waveformsVersion: 0,
     peerPressed: {},
     peerJogDelta: { 1: 0, 2: 0 },
   };
@@ -268,6 +272,14 @@ export function useTrackDeckBridge() {
                 fb.track[2] = null;
               }
               break;
+            case 118:
+              fb.position[1] = msg.data2 / 127;
+              fb.lastPositionAt[1] = now;
+              break;
+            case 119:
+              fb.position[2] = msg.data2 / 127;
+              fb.lastPositionAt[2] = now;
+              break;
           }
         }
       }
@@ -383,6 +395,22 @@ export function useTrackDeckBridge() {
         case 'mixerMode':
           feedbackRef.current.mixerMode = payload.mode === 'stems' ? 'stems' : 'eq';
           break;
+
+        case 'waveformData': {
+          const deck = payload.deck === 2 ? 2 : 1;
+          if (!payload.peaks || payload.peaks.length === 0 || payload.durationSeconds <= 0) {
+            feedbackRef.current.waveforms[deck] = null;
+          } else {
+            feedbackRef.current.waveforms[deck] = {
+              title: payload.title,
+              durationSeconds: payload.durationSeconds,
+              peaks: payload.peaks,
+              updatedAt: performance.now(),
+            };
+          }
+          feedbackRef.current.waveformsVersion++;
+          break;
+        }
 
         case 'controlSync':
           feedbackRef.current.controlValues[payload.controlId] = payload.value;

@@ -1,4 +1,4 @@
-import { AlertCircle, CheckCircle2, ChevronDown, ChevronUp, Maximize2, Send, Sun, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Maximize2, Send, Sun, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { GlassdeckController } from './components/GlassdeckController';
 import { MidiDock } from './components/MidiDock';
@@ -6,6 +6,7 @@ import { PhoneConnectModal } from './components/PhoneConnectModal';
 import { TopStatusBar, type SurfaceMode } from './components/TopStatusBar';
 import { TouchpadVisualizer } from './components/TouchpadVisualizer';
 import { UpdateBanner } from './components/UpdateBanner';
+import { WaveformView } from './components/WaveformView';
 import {
   ONBOARDING_STORAGE_KEY,
   WelcomeGuideModal,
@@ -22,7 +23,9 @@ import type { MixingPreset, SensitivitySettings } from './types/trackdeck';
 
 export function App() {
   const [surfaceMode, setSurfaceMode] = useState<SurfaceMode>('deck');
+  const [activePage, setActivePage] = useState<0 | 1>(0); // 0 = Controller, 1 = Waveforms
   const [phoneModalOpen, setPhoneModalOpen] = useState(false);
+  const swipeStartRef = useRef<{ x: number; y: number; active: boolean }>({ x: 0, y: 0, active: false });
   const [guideOpen, setGuideOpen] = useState<boolean>(() => {
     try {
       return localStorage.getItem(ONBOARDING_STORAGE_KEY) !== '1';
@@ -215,6 +218,20 @@ export function App() {
   };
 
   useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if (e.key === 'ArrowRight' && activePage === 0 && !isPhoneMode) {
+        setActivePage(1);
+      } else if (e.key === 'ArrowLeft' && activePage === 1 && !isPhoneMode) {
+        setActivePage(0);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activePage, isPhoneMode]);
+
+  useEffect(() => {
     return () => {
       wakeLockRef.current?.release().catch(() => {});
     };
@@ -355,19 +372,86 @@ export function App() {
           </header>
         )}
 
-        <GlassdeckController
-          contactsRef={contactsRef}
-          isLockedRef={isLockedRef}
-          feedbackRef={feedbackRef}
-          subscribeTouch={subscribeTouch}
-          sensitivityRef={sensitivityRef}
-          isLocked={false}
-          isHosted={false}
-          isPhoneMode
-          sendNoteOn={sendNoteOn}
-          sendNoteOff={sendNoteOff}
-          sendCC={sendCC}
-        />
+        <div
+          className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
+          onTouchStart={(e) => {
+            if (e.touches.length !== 1) {
+              swipeStartRef.current.active = false;
+              return;
+            }
+            const t = e.touches[0];
+            // On the Controller page, allow swipes starting from the far left/right 44px edge (or anywhere on Waveforms page)
+            const nearEdge = t.clientX < 44 || t.clientX > window.innerWidth - 44;
+            if (activePage === 1 || nearEdge) {
+              swipeStartRef.current = { x: t.clientX, y: t.clientY, active: true };
+            } else {
+              swipeStartRef.current.active = false;
+            }
+          }}
+          onTouchEnd={(e) => {
+            if (!swipeStartRef.current.active || e.changedTouches.length === 0) return;
+            const t = e.changedTouches[0];
+            const dx = t.clientX - swipeStartRef.current.x;
+            const dy = t.clientY - swipeStartRef.current.y;
+            swipeStartRef.current.active = false;
+            if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.35) {
+              if (dx < 0 && activePage === 0) setActivePage(1);
+              else if (dx > 0 && activePage === 1) setActivePage(0);
+            }
+          }}
+        >
+          <div
+            className="flex h-full w-[200%] transition-transform duration-300 ease-out"
+            style={{ transform: activePage === 0 ? 'translateX(0%)' : 'translateX(-50%)' }}
+          >
+            <div className="flex h-full min-h-0 w-1/2 shrink-0 flex-col">
+              <GlassdeckController
+                contactsRef={contactsRef}
+                isLockedRef={isLockedRef}
+                feedbackRef={feedbackRef}
+                subscribeTouch={subscribeTouch}
+                sensitivityRef={sensitivityRef}
+                isLocked={false}
+                isHosted={false}
+                isPhoneMode
+                sendNoteOn={sendNoteOn}
+                sendNoteOff={sendNoteOff}
+                sendCC={sendCC}
+              />
+            </div>
+            <div className="flex h-full min-h-0 w-1/2 shrink-0 flex-col">
+              <WaveformView
+                feedbackRef={feedbackRef}
+                isPhoneMode
+                sendNoteOn={sendNoteOn}
+                sendNoteOff={sendNoteOff}
+              />
+            </div>
+          </div>
+
+          {/* Subtle edge swipe arrow button on phone too */}
+          {activePage === 0 ? (
+            <button
+              type="button"
+              onClick={() => setActivePage(1)}
+              aria-label="Show Waveforms"
+              title="Waveforms"
+              className="absolute right-0.5 top-1/2 z-30 flex h-12 w-6 -translate-y-1/2 items-center justify-center rounded-l-xl border border-r-0 border-white/15 bg-black/75 text-cyan-300 backdrop-blur-md transition active:scale-95"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setActivePage(0)}
+              aria-label="Back to Controller"
+              title="Controller"
+              className="absolute left-0.5 top-1/2 z-30 flex h-12 w-6 -translate-y-1/2 items-center justify-center rounded-r-xl border border-l-0 border-white/15 bg-black/75 text-cyan-300 backdrop-blur-md transition active:scale-95"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+          )}
+        </div>
       </main>
     );
   }
@@ -418,18 +502,77 @@ export function App() {
         />
 
         {surfaceMode === 'deck' ? (
-          <GlassdeckController
-            contactsRef={contactsRef}
-            isLockedRef={isLockedRef}
-            feedbackRef={feedbackRef}
-            subscribeTouch={subscribeTouch}
-            sensitivityRef={sensitivityRef}
-            isLocked={status.isLocked}
-            isHosted={isHosted}
-            sendNoteOn={sendNoteOn}
-            sendNoteOff={sendNoteOff}
-            sendCC={sendCC}
-          />
+          <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+            <div
+              className="flex h-full w-[200%] transition-transform duration-300 ease-out"
+              style={{ transform: activePage === 0 ? 'translateX(0%)' : 'translateX(-50%)' }}
+            >
+              <div className="flex h-full min-h-0 w-1/2 shrink-0 flex-col">
+                <GlassdeckController
+                  contactsRef={contactsRef}
+                  isLockedRef={isLockedRef}
+                  feedbackRef={feedbackRef}
+                  subscribeTouch={subscribeTouch}
+                  sensitivityRef={sensitivityRef}
+                  isLocked={status.isLocked}
+                  isHosted={isHosted}
+                  sendNoteOn={sendNoteOn}
+                  sendNoteOff={sendNoteOff}
+                  sendCC={sendCC}
+                />
+              </div>
+              <div className="flex h-full min-h-0 w-1/2 shrink-0 flex-col">
+                <WaveformView
+                  feedbackRef={feedbackRef}
+                  sendNoteOn={sendNoteOn}
+                  sendNoteOff={sendNoteOff}
+                />
+              </div>
+            </div>
+
+            {/* Right-edge Next (Waveforms) / Left-edge Prev (Controller) buttons */}
+            {activePage === 0 ? (
+              <button
+                type="button"
+                onClick={() => setActivePage(1)}
+                aria-label="Next: Deck Waveforms"
+                title="Waveforms (Right Arrow)"
+                className="absolute right-0.5 top-1/2 z-30 flex h-16 w-7 -translate-y-1/2 items-center justify-center rounded-l-xl border border-r-0 border-white/15 bg-[#0a0b0e]/90 text-zinc-400 shadow-lg transition hover:w-8 hover:border-cyan-400/45 hover:bg-cyan-500/15 hover:text-cyan-200"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setActivePage(0)}
+                aria-label="Previous: Controller"
+                title="Controller (Left Arrow)"
+                className="absolute left-0.5 top-1/2 z-30 flex h-16 w-7 -translate-y-1/2 items-center justify-center rounded-r-xl border border-l-0 border-white/15 bg-[#0a0b0e]/90 text-zinc-400 shadow-lg transition hover:w-8 hover:border-cyan-400/45 hover:bg-cyan-500/15 hover:text-cyan-200"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+            )}
+
+            {/* Subtle 2-dot page indicator */}
+            <div className="pointer-events-auto absolute bottom-1 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setActivePage(0)}
+                aria-label="Controller page"
+                className={`h-1.5 rounded-full transition-all ${
+                  activePage === 0 ? 'w-4 bg-cyan-400' : 'w-1.5 bg-white/25 hover:bg-white/50'
+                }`}
+              />
+              <button
+                type="button"
+                onClick={() => setActivePage(1)}
+                aria-label="Waveforms page"
+                className={`h-1.5 rounded-full transition-all ${
+                  activePage === 1 ? 'w-4 bg-cyan-400' : 'w-1.5 bg-white/25 hover:bg-white/50'
+                }`}
+              />
+            </div>
+          </div>
         ) : (
           <TouchpadVisualizer
             contactsRef={contactsRef}

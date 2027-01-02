@@ -18,6 +18,8 @@ public sealed class VirtualDjTrackReader
 
     public TrackInfoPayload? CurrentDeck1 { get; private set; }
     public TrackInfoPayload? CurrentDeck2 { get; private set; }
+    public string? CurrentDeck1Path { get; private set; }
+    public string? CurrentDeck2Path { get; private set; }
     public double PitchRange { get; private set; } = 50.0;
     public string EqMode { get; private set; } = "eq";
 
@@ -66,15 +68,19 @@ public sealed class VirtualDjTrackReader
             var d1Title = CleanTitle(vars.GetValueOrDefault("$td_d1"));
             var d1Artist = vars.GetValueOrDefault("$td_a1") ?? string.Empty;
             var d1Bpm = ParseBpm(vars.GetValueOrDefault("$td_b1"));
+            var d1Path = CleanPath(vars.GetValueOrDefault("$td_f1"));
 
             var d2Title = CleanTitle(vars.GetValueOrDefault("$td_d2"));
             var d2Artist = vars.GetValueOrDefault("$td_a2") ?? string.Empty;
             var d2Bpm = ParseBpm(vars.GetValueOrDefault("$td_b2"));
+            var d2Path = CleanPath(vars.GetValueOrDefault("$td_f2"));
 
             CurrentDeck1 = d1Title is not null ? new TrackInfoPayload(d1Title, d1Artist, d1Bpm) : null;
             CurrentDeck2 = d2Title is not null ? new TrackInfoPayload(d2Title, d2Artist, d2Bpm) : null;
+            CurrentDeck1Path = d1Title is not null ? d1Path : null;
+            CurrentDeck2Path = d2Title is not null ? d2Path : null;
 
-            var sig = $"{PitchRange:F2}|{EqMode}|{d1Title}|{d1Artist}|{d1Bpm:F2}|{d2Title}|{d2Artist}|{d2Bpm:F2}";
+            var sig = $"{PitchRange:F2}|{EqMode}|{d1Title}|{d1Artist}|{d1Bpm:F2}|{d1Path}|{d2Title}|{d2Artist}|{d2Bpm:F2}|{d2Path}";
             if (sig == _lastSig)
                 return;
 
@@ -133,6 +139,15 @@ public sealed class VirtualDjTrackReader
             return null;
 
         return title;
+    }
+
+    private static string? CleanPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return null;
+
+        var trimmed = path.Trim().Trim('"');
+        return trimmed.Length > 3 ? trimmed : null;
     }
 
     private static double? ParseBpm(string? raw)
