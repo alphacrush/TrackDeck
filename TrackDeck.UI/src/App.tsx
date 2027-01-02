@@ -422,6 +422,7 @@ export function App() {
             <div className="flex h-full min-h-0 w-1/2 shrink-0 flex-col">
               <WaveformView
                 feedbackRef={feedbackRef}
+                sensitivityRef={sensitivityRef}
                 isPhoneMode
                 sendNoteOn={sendNoteOn}
                 sendNoteOff={sendNoteOff}
@@ -525,6 +526,7 @@ export function App() {
               <div className="flex h-full min-h-0 w-1/2 shrink-0 flex-col">
                 <WaveformView
                   feedbackRef={feedbackRef}
+                  sensitivityRef={sensitivityRef}
                   sendNoteOn={sendNoteOn}
                   sendNoteOff={sendNoteOff}
                   sendCC={sendCC}
