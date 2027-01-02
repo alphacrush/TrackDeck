@@ -72,6 +72,45 @@ function drawBandSilhouette(
   ctx.fill();
 }
 
+function drawHighTransients(
+  ctx: CanvasRenderingContext2D,
+  arr: number[],
+  startFrac: number,
+  windowFrac: number,
+  w: number,
+  h: number,
+  maxAmpFrac: number,
+  fillStyle: string,
+  pixelStep: number
+) {
+  const n = arr.length;
+  if (n < 2) return;
+
+  const midY = h * 0.5;
+  const maxHalfH = h * maxAmpFrac;
+  // Gate out continuous low-level hiss/mids so ONLY real crisp hi-hats, claps, & snares pop
+  const threshold = 0.34;
+
+  ctx.fillStyle = fillStyle;
+  for (let x = 0; x <= w; x += pixelStep) {
+    const frac = startFrac + (x / w) * windowFrac;
+    if (frac < 0 || frac > 1) continue;
+
+    const idxF = frac * (n - 1);
+    const i0 = Math.floor(idxF);
+    const i1 = Math.min(n - 1, i0 + 1);
+    const t = idxF - i0;
+    const raw = (arr[i0] * (1 - t) + arr[i1] * t) / 255;
+    if (raw <= threshold) continue;
+
+    const norm = (raw - threshold) / (1 - threshold);
+    const halfH = Math.pow(norm, 1.35) * maxHalfH;
+    if (halfH < 0.8) continue;
+
+    ctx.fillRect(x, midY - halfH, Math.max(1, pixelStep * 0.92), halfH * 2);
+  }
+}
+
 export function WaveformView({
   feedbackRef,
   sensitivityRef,
@@ -292,11 +331,12 @@ export function WaveformView({
             const pxStep = Math.max(1.5 * dpr, 2);
 
             // 1. Subtle dimmed past tint overlay
-            // 2. Layered 3-band continuous waveform silhouettes (Bass -> Mid -> High)
+            // 2. Layered Bass -> Mid continuous body, then gated crisp High transient spikes ONLY
+            // (matches VirtualDJ's clean look — no continuous white ribbon across the track!)
             drawBandSilhouette(ctx, lowArr, startFrac, windowFrac, w, h, 0.41, bassColor, pxStep);
-            drawBandSilhouette(ctx, midArr, startFrac, windowFrac, w, h, 0.34, midColor, pxStep);
+            drawBandSilhouette(ctx, midArr, startFrac, windowFrac, w, h, 0.33, midColor, pxStep);
             if (highArr.length > 1) {
-              drawBandSilhouette(ctx, highArr, startFrac, windowFrac, w, h, 0.25, highColor, pxStep);
+              drawHighTransients(ctx, highArr, startFrac, windowFrac, w, h, 0.31, highColor, pxStep);
             }
 
             // Soft darkened veil over already-played side (left of playhead) so upcoming beats pop
