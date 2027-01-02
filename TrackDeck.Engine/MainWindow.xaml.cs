@@ -167,7 +167,7 @@ public partial class MainWindow : Window
 
         _cursorLock.LockStateChanged += locked => Dispatcher.BeginInvoke(() =>
         {
-            if (locked && _hudOverlayEnabled)
+            if (_hudOverlayEnabled)
                 _hudOverlay.ShowOverlay();
             else
                 _hudOverlay.HideOverlay();
@@ -735,8 +735,10 @@ public partial class MainWindow : Window
                 case "setHudOpacity":
                     if (!fromPhone && message.Opacity.HasValue)
                     {
-                        _hudOpacity = Math.Clamp(message.Opacity.Value, 0.25, 1.0);
+                        _hudOpacity = Math.Clamp(message.Opacity.Value, 0.0, 1.0);
                         _hudOverlay.SetHudOpacity(_hudOpacity);
+                        if (_hudOverlayEnabled && _hudOpacity > 0)
+                            _hudOverlay.ShowOverlay();
                         PostStatus();
                     }
                     break;
@@ -751,7 +753,7 @@ public partial class MainWindow : Window
     private void SetHudOverlayEnabled(bool enabled)
     {
         _hudOverlayEnabled = enabled;
-        if (_hudOverlayEnabled && _cursorLock.IsLocked)
+        if (_hudOverlayEnabled)
             _hudOverlay.ShowOverlay();
         else
             _hudOverlay.HideOverlay();

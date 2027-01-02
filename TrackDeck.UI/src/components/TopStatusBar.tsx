@@ -512,7 +512,7 @@ export function TopStatusBar({
                   </div>
                   <input
                     type="range"
-                    min={25}
+                    min={0}
                     max={100}
                     step={2}
                     value={Math.round((status.hudOpacity ?? 1) * 100)}

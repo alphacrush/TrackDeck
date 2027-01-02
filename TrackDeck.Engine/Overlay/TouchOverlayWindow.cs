@@ -225,7 +225,7 @@ public sealed class TouchOverlayWindow : Window
 
     public void SetHudOpacity(double opacity)
     {
-        Opacity = Math.Clamp(opacity, 0.25, 1.0);
+        Opacity = Math.Clamp(opacity, 0.0, 1.0);
     }
 
     public void SetMixerMode(bool isStems)

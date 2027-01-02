@@ -602,7 +602,7 @@ export function useTrackDeckBridge() {
 
   const setHudOpacity = useCallback(
     (opacity: number) => {
-      const clamped = Math.max(0.25, Math.min(1, opacity));
+      const clamped = Math.max(0, Math.min(1, opacity));
       setStatus((prev) => ({ ...prev, hudOpacity: clamped }));
       sendCommand({ action: 'setHudOpacity', opacity: clamped });
     },
