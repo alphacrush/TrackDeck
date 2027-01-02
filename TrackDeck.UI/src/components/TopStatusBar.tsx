@@ -50,6 +50,8 @@ interface TopStatusBarProps {
   onRescanMidi: () => void;
   onInstallVdjMapping: () => void;
   onCheckForUpdates: () => void;
+  onShowUpdate?: () => void;
+  updateAvailableVersion?: string;
   onSendTestMidi: () => void;
 }
 
@@ -77,6 +79,8 @@ export function TopStatusBar({
   onRescanMidi,
   onInstallVdjMapping,
   onCheckForUpdates,
+  onShowUpdate,
+  updateAvailableVersion,
   onSendTestMidi,
 }: TopStatusBarProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -260,8 +264,12 @@ export function TopStatusBar({
           <button
             type="button"
             onClick={() => setSettingsOpen((v) => !v)}
-            title="Settings, Presets, Opacity, View & VirtualDJ"
-            className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition ${
+            title={
+              updateAvailableVersion
+                ? `Settings · Update v${updateAvailableVersion} available!`
+                : 'Settings, Presets, Opacity, View & VirtualDJ'
+            }
+            className={`relative flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition ${
               settingsOpen
                 ? 'bg-white/[0.12] text-white'
                 : 'text-zinc-400 hover:bg-white/[0.06] hover:text-white'
@@ -269,6 +277,12 @@ export function TopStatusBar({
           >
             <Settings2 className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Settings</span>
+            {updateAvailableVersion && (
+              <span
+                aria-label={`Update v${updateAvailableVersion} available`}
+                className="absolute right-1 top-1 h-2 w-2 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.95)]"
+              />
+            )}
           </button>
 
           {settingsOpen && (
@@ -530,13 +544,24 @@ export function TopStatusBar({
                   <button
                     type="button"
                     onClick={() => {
-                      onCheckForUpdates();
+                      if (updateAvailableVersion && onShowUpdate) {
+                        onShowUpdate();
+                      } else {
+                        onCheckForUpdates();
+                      }
                       setSettingsOpen(false);
                     }}
-                    className="flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.05] py-1.5 text-[11px] font-medium text-zinc-200 transition hover:bg-white/[0.1]"
+                    className={`relative flex items-center justify-center gap-1.5 rounded-xl border py-1.5 text-[11px] font-medium transition ${
+                      updateAvailableVersion
+                        ? 'border-cyan-400/45 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25'
+                        : 'border-white/10 bg-white/[0.05] text-zinc-200 hover:bg-white/[0.1]'
+                    }`}
                   >
                     <RefreshCw className="h-3.5 w-3.5" />
-                    Updates
+                    {updateAvailableVersion ? `v${updateAvailableVersion}` : 'Updates'}
+                    {updateAvailableVersion && (
+                      <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.95)]" />
+                    )}
                   </button>
                 </div>
                 <button

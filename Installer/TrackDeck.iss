@@ -9,7 +9,7 @@
 ; Compile with: .\build.ps1   (or ISCC.exe Installer\TrackDeck.iss)
 
 #define MyAppName "TrackDeck"
-#define MyAppVersion "1.0.1"
+#define MyAppVersion "1.0.2"
 #define MyAppPublisher "TrackDeck"
 #define MyAppExeName "TrackDeck.Engine.exe"
 

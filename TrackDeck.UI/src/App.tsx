@@ -31,6 +31,7 @@ export function App() {
     }
   });
   const [phoneBarHidden, setPhoneBarHidden] = useState(false);
+  const [updateBannerDismissed, setUpdateBannerDismissed] = useState(false);
 
   const handleCloseGuide = () => {
     setGuideOpen(false);
@@ -409,6 +410,10 @@ export function App() {
           onRescanMidi={rescanMidi}
           onInstallVdjMapping={installVdjMapping}
           onCheckForUpdates={checkForUpdates}
+          onShowUpdate={() => setUpdateBannerDismissed(false)}
+          updateAvailableVersion={
+            updateStatus?.state === 'available' ? updateStatus.latestVersion : undefined
+          }
           onSendTestMidi={sendTestMidi}
         />
 
@@ -463,9 +468,15 @@ export function App() {
       />
 
       <UpdateBanner
-        update={updateStatus}
+        update={updateBannerDismissed ? null : updateStatus}
         onDownloadAndInstall={downloadAndInstallUpdate}
-        onDismiss={dismissUpdate}
+        onDismiss={() => {
+          if (updateStatus?.state === 'available') {
+            setUpdateBannerDismissed(true);
+          } else {
+            dismissUpdate();
+          }
+        }}
       />
 
       {toast && (
