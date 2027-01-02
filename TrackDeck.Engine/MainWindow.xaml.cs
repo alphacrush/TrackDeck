@@ -80,6 +80,7 @@ public partial class MainWindow : Window
     private readonly long[] _lastStemLvlUiMs = new long[8];
     private PhoneRemoteServer? _phoneServer;
     private bool _hudOverlayEnabled = true;
+    private bool _wasVdjRunning;
     private string _mixerMode = "eq";
     private bool _mixerModeSyncedFromMidi;
 
@@ -337,9 +338,9 @@ public partial class MainWindow : Window
         });
         _trackPollTimer = new DispatcherTimer
         {
-            Interval = TimeSpan.FromMilliseconds(400)
+            Interval = TimeSpan.FromMilliseconds(300)
         };
-        _trackPollTimer.Tick += (_, _) => _ = Task.Run(() => _trackReader.Poll());
+        _trackPollTimer.Tick += (_, _) => _ = Task.Run(PollVirtualDjState);
 
         _updater.StatusChanged += msg => Dispatcher.BeginInvoke(() => PostJson(msg));
         _updater.RequestAppShutdown += () => Dispatcher.BeginInvoke(() => Application.Current.Shutdown());
@@ -737,6 +738,60 @@ public partial class MainWindow : Window
         else
             _hudOverlay.HideOverlay();
         PostStatus();
+    }
+
+    private void PollVirtualDjState()
+    {
+        var vdjRunning = System.Diagnostics.Process.GetProcessesByName("virtualdj").Length > 0;
+        if (!vdjRunning)
+        {
+            if (_wasVdjRunning || _trackReader.HasActiveTrackData || _lastWave1 is not null || _lastWave2 is not null)
+            {
+                _wasVdjRunning = false;
+                _trackReader.ForceResetCache();
+                Dispatcher.BeginInvoke(() =>
+                {
+                    _lastWave1 = null;
+                    _lastWave2 = null;
+                    _lastWavePath1 = null;
+                    _lastWavePath2 = null;
+                    var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                    var emptyTrack = new TrackInfoMessage("trackInfo", null, null, _trackReader.PitchRange, _mixerMode, now);
+                    PostJson(emptyTrack);
+                    BroadcastToPhones(emptyTrack);
+
+                    var emptyW1 = new WaveformDataMessage("waveformData", 1, string.Empty, 0, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>(), now);
+                    var emptyW2 = new WaveformDataMessage("waveformData", 2, string.Empty, 0, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>(), now);
+                    PostJson(emptyW1);
+                    BroadcastToPhones(emptyW1);
+                    PostJson(emptyW2);
+                    BroadcastToPhones(emptyW2);
+
+                    // Also clear deck loaded / play / cue / sync LEDs immediately
+                    foreach (var cc in new[] { 93, 94 })
+                    {
+                        var unloaded = new MidiInMessage("midiIn", "cc", 1, cc, 0, now);
+                        PostJson(unloaded);
+                        BroadcastToPhones(unloaded);
+                    }
+                    foreach (var note in new[] { 11, 12, 13, 21, 22, 23 })
+                    {
+                        var off = new MidiInMessage("midiIn", "noteOff", 1, note, 0, now);
+                        PostJson(off);
+                        BroadcastToPhones(off);
+                    }
+                });
+            }
+            return;
+        }
+
+        if (!_wasVdjRunning)
+        {
+            _wasVdjRunning = true;
+            _trackReader.ForceResetCache();
+        }
+
+        _trackReader.Poll();
     }
 
     private void QueueWaveformExtract(int deck, string? filePath, string? title)

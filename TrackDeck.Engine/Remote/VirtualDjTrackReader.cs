@@ -31,6 +31,18 @@ public sealed class VirtualDjTrackReader
         _settingsPath = Path.Combine(docs, "VirtualDJ", "settings.xml");
     }
 
+    public bool HasActiveTrackData => CurrentDeck1 is not null || CurrentDeck2 is not null;
+
+    public void ForceResetCache()
+    {
+        _lastSettingsWriteUtc = DateTime.MinValue;
+        _lastSig = string.Empty;
+        CurrentDeck1 = null;
+        CurrentDeck2 = null;
+        CurrentDeck1Path = null;
+        CurrentDeck2Path = null;
+    }
+
     public void Poll()
     {
         if (!File.Exists(_settingsPath))
