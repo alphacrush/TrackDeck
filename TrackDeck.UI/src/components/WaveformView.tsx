@@ -144,10 +144,11 @@ export function WaveformView({
   isActiveRef.current = isActive;
 
   const applyZoom = (next: number) => {
-    // Clamp between 1.5 seconds (VirtualDJ max tight beatmatch zoom) and 600 seconds (complete song)
-    const clamped = Math.round(Math.max(1.5, Math.min(600, next)) * 2) / 2;
+    // Keep continuous float in windowSecRef so slow pinches & small wheel ticks ALWAYS accumulate smoothly!
+    const clamped = Math.max(1.5, Math.min(600, next));
     windowSecRef.current = clamped;
-    setWindowSec(clamped);
+    const display = clamped >= 295 ? Math.round(clamped) : Math.round(clamped * 2) / 2;
+    setWindowSec((prev) => (prev === display ? prev : display));
   };
 
   const scrubRef = useRef<{
@@ -516,10 +517,10 @@ export function WaveformView({
       if (contacts.length === 2) {
         releaseDeck();
         const dist = Math.hypot(contacts[1].x - contacts[0].x, contacts[1].y - contacts[0].y);
-        if (lastPinchDist !== null && dist > 0.04 && lastPinchDist > 0.04) {
+        if (lastPinchDist !== null && dist > 0.03 && lastPinchDist > 0.03) {
           const deltaDist = dist - lastPinchDist;
-          if (Math.abs(deltaDist) > 0.004) {
-            const ratio = lastPinchDist / dist;
+          if (Math.abs(deltaDist) > 0.001) {
+            const ratio = Math.pow(lastPinchDist / dist, 1.35);
             applyZoom(windowSecRef.current * ratio);
             lastPinchDist = dist;
           }
