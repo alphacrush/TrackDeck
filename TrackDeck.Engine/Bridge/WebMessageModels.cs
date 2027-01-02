@@ -187,4 +187,7 @@ public sealed class IncomingWebMessage
 
     [JsonPropertyName("enabled")]
     public bool? Enabled { get; set; }
+
+    [JsonPropertyName("page")]
+    public string? Page { get; set; }
 }

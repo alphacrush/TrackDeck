@@ -574,6 +574,13 @@ export function useTrackDeckBridge() {
     [sendCommand]
   );
 
+  const setHudPage = useCallback(
+    (page: 'deck' | 'waves') => {
+      sendCommand({ action: 'setHudPage', page });
+    },
+    [sendCommand]
+  );
+
   const setTopmost = useCallback(
     (topmost: boolean) => {
       setStatus((prev) => ({ ...prev, isTopmost: topmost }));
@@ -683,6 +690,7 @@ export function useTrackDeckBridge() {
     setLock,
     setDoubleClickToggle,
     setHudOverlay,
+    setHudPage,
     setTopmost,
     setOpacity,
     rescanMidi,

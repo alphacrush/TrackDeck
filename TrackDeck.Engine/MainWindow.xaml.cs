@@ -722,6 +722,13 @@ public partial class MainWindow : Window
                         SetHudOverlayEnabled(message.Enabled.Value);
                     }
                     break;
+
+                case "setHudPage":
+                    if (!fromPhone && !string.IsNullOrWhiteSpace(message.Page))
+                    {
+                        _hudOverlay.SetPageMode(message.Page.Equals("waves", StringComparison.OrdinalIgnoreCase));
+                    }
+                    break;
             }
         }
         catch (Exception ex)

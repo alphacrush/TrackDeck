@@ -242,6 +242,7 @@ export type OutgoingEngineCommand =
   | { action: 'setLock'; locked: boolean }
   | { action: 'setDoubleClickToggle'; enabled: boolean }
   | { action: 'setHudOverlay'; enabled: boolean }
+  | { action: 'setHudPage'; page: 'deck' | 'waves' }
   | { action: 'setTopmost'; topmost: boolean }
   | { action: 'setOpacity'; opacity: number }
   | { action: 'rescanMidi' }

@@ -179,6 +179,7 @@ export function App() {
     toggleLock,
     setDoubleClickToggle,
     setHudOverlay,
+    setHudPage,
     setTopmost,
     setOpacity,
     rescanMidi,
@@ -220,6 +221,13 @@ export function App() {
       // Ignore fullscreen denial
     }
   };
+
+  // Sync floating HUD overlay blueprint with the active page (Controller vs Waveforms)
+  useEffect(() => {
+    if (!isPhoneMode) {
+      setHudPage(activePage === 1 && surfaceMode === 'deck' ? 'waves' : 'deck');
+    }
+  }, [activePage, surfaceMode, isPhoneMode, setHudPage]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

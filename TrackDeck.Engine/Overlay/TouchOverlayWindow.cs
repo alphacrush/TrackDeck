@@ -31,6 +31,8 @@ public sealed class TouchOverlayWindow : Window
     ];
 
     private readonly Canvas _touchCanvas;
+    private readonly Canvas _deckGuidesCanvas;
+    private readonly Canvas _waveGuidesCanvas;
     private readonly TextBlock _midiStatusText;
     private readonly TextBlock[] _d1KnobLabels = new TextBlock[5];
     private readonly TextBlock[] _d2KnobLabels = new TextBlock[5];
@@ -115,7 +117,24 @@ public sealed class TouchOverlayWindow : Window
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
         };
-        BuildBlueprintGuides(_touchCanvas);
+        _deckGuidesCanvas = new Canvas
+        {
+            Width = PadWidth,
+            Height = PadHeight,
+            IsHitTestVisible = false
+        };
+        _waveGuidesCanvas = new Canvas
+        {
+            Width = PadWidth,
+            Height = PadHeight,
+            IsHitTestVisible = false,
+            Visibility = Visibility.Collapsed
+        };
+
+        BuildBlueprintGuides(_deckGuidesCanvas);
+        BuildWaveGuides(_waveGuidesCanvas);
+        _touchCanvas.Children.Add(_deckGuidesCanvas);
+        _touchCanvas.Children.Add(_waveGuidesCanvas);
         BuildDotPool(_touchCanvas);
 
         frame.Child = _touchCanvas;
@@ -196,6 +215,12 @@ public sealed class TouchOverlayWindow : Window
         _midiStatusText.Foreground = new SolidColorBrush(ok
             ? Color.FromRgb(110, 231, 183)
             : Color.FromRgb(253, 164, 175));
+    }
+
+    public void SetPageMode(bool isWavesPage)
+    {
+        _deckGuidesCanvas.Visibility = isWavesPage ? Visibility.Collapsed : Visibility.Visible;
+        _waveGuidesCanvas.Visibility = isWavesPage ? Visibility.Visible : Visibility.Collapsed;
     }
 
     public void SetMixerMode(bool isStems)
@@ -327,6 +352,89 @@ public sealed class TouchOverlayWindow : Window
 
         // Crossfader
         AddBox(canvas, 0.362, 0.790, 0.276, 0.140, Color.FromArgb(95, 255, 255, 255), "CROSSFADER", 7.0);
+    }
+
+    private static void BuildWaveGuides(Canvas canvas)
+    {
+        var cyan = Color.FromArgb(125, 34, 211, 238);
+        var violet = Color.FromArgb(125, 167, 139, 250);
+        var subtle = Color.FromArgb(65, 255, 255, 255);
+
+        // Deck 1 Top Half (Cyan)
+        var d1Box = new Border
+        {
+            Width = (PadWidth - 20),
+            Height = (PadHeight * 0.5) - 18,
+            CornerRadius = new CornerRadius(12),
+            BorderBrush = new SolidColorBrush(cyan),
+            BorderThickness = new Thickness(1.2),
+            Background = new SolidColorBrush(Color.FromArgb(20, 34, 211, 238)),
+            Child = new TextBlock
+            {
+                Text = "DECK 1 WAVE  ·  1F DRAG TO SCRUB",
+                FontFamily = new FontFamily("Consolas"),
+                FontSize = 9.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(Color.FromArgb(215, 103, 232, 249)),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+        Canvas.SetLeft(d1Box, 10);
+        Canvas.SetTop(d1Box, 12);
+        canvas.Children.Add(d1Box);
+
+        // Deck 2 Bottom Half (Violet)
+        var d2Box = new Border
+        {
+            Width = (PadWidth - 20),
+            Height = (PadHeight * 0.5) - 34,
+            CornerRadius = new CornerRadius(12),
+            BorderBrush = new SolidColorBrush(violet),
+            BorderThickness = new Thickness(1.2),
+            Background = new SolidColorBrush(Color.FromArgb(20, 167, 139, 250)),
+            Child = new TextBlock
+            {
+                Text = "DECK 2 WAVE  ·  1F DRAG TO SCRUB",
+                FontFamily = new FontFamily("Consolas"),
+                FontSize = 9.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(Color.FromArgb(215, 196, 181, 253)),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+        Canvas.SetLeft(d2Box, 10);
+        Canvas.SetTop(d2Box, PadHeight * 0.5 + 2);
+        canvas.Children.Add(d2Box);
+
+        // Center divider & crisp vertical playhead line across both waves
+        AddLine(canvas, PadWidth * 0.5, 12, PadWidth * 0.5, PadHeight - 32, Color.FromArgb(145, 255, 255, 255));
+        AddLine(canvas, 14, PadHeight * 0.5 - 2, PadWidth - 14, PadHeight * 0.5 - 2, subtle);
+
+        // Bottom gesture hint bar
+        var hint = new Border
+        {
+            Width = PadWidth - 20,
+            Height = 20,
+            CornerRadius = new CornerRadius(8),
+            BorderBrush = new SolidColorBrush(subtle),
+            BorderThickness = new Thickness(1),
+            Background = new SolidColorBrush(Color.FromArgb(90, 0, 0, 0)),
+            Child = new TextBlock
+            {
+                Text = "2F PINCH: ZOOM   ·   2F SWIPE RIGHT → DECK CONTROLLER",
+                FontFamily = new FontFamily("Consolas"),
+                FontSize = 8.0,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(Color.FromArgb(210, 228, 228, 231)),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+        Canvas.SetLeft(hint, 10);
+        Canvas.SetTop(hint, PadHeight - 26);
+        canvas.Children.Add(hint);
     }
 
     private static void AddLine(Canvas canvas, double x1, double y1, double x2, double y2, Color color)
