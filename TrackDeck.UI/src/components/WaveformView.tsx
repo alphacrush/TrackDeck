@@ -27,7 +27,9 @@ function drawBandSilhouette(
   w: number,
   h: number,
   maxAmpFrac: number,
-  fillStyle: string
+  fillStyle: string,
+  gateThreshold = 0,
+  exponent = 1
 ) {
   const n = arr.length;
   if (n < 2) return;
@@ -36,26 +38,50 @@ function drawBandSilhouette(
   const maxHalfH = h * maxAmpFrac;
   const nMinus1 = n - 1;
 
-  // Compute exact visible bucket range and step cleanly in BUCKET SPACE (eliminates scrolling flicker/aliasing!)
-  const iStart = Math.max(0, Math.floor(startFrac * nMinus1) - 1);
-  const iEnd = Math.min(nMinus1, Math.ceil((startFrac + windowFrac) * nMinus1) + 1);
-  const visibleCount = iEnd - iStart + 1;
+  const rawStart = Math.max(0, Math.floor(startFrac * nMinus1) - 1);
+  const rawEnd = Math.min(nMinus1, Math.ceil((startFrac + windowFrac) * nMinus1) + 1);
+  const visibleCount = rawEnd - rawStart + 1;
   if (visibleCount < 2) return;
 
-  // Limit max vertices drawn to ~w/2 when zoomed far out; draw EVERY bucket 1:1 when zoomed in!
-  const bucketStep = Math.max(1, Math.floor(visibleCount / Math.max(180, w * 0.55)));
+  // Lock bucketStep to a power of 2 and align iStart to a FIXED multiple of bucketStep!
+  // This mathematically GUARANTEES zero even/odd strobe flickering at EVERY zoom (1.5s -> FULL).
+  const targetCols = Math.max(180, w * 0.55);
+  let bucketStep = 1;
+  while (visibleCount / bucketStep > targetCols && bucketStep < 64) {
+    bucketStep <<= 1;
+  }
+
+  const iStart = Math.floor(rawStart / bucketStep) * bucketStep;
+  const iEnd = Math.min(nMinus1, Math.ceil(rawEnd / bucketStep) * bucketStep);
   const scaleX = w / windowFrac;
-  const ampScale = maxHalfH * (1 / 255);
+  const ampScale = maxHalfH;
+  const inv255 = 1 / 255;
+
+  const sampleAmp = (idx: number): number => {
+    let peak = arr[idx];
+    if (bucketStep > 1) {
+      const end = Math.min(n, idx + bucketStep);
+      for (let j = idx + 1; j < end; j++) {
+        if (arr[j] > peak) peak = arr[j];
+      }
+    }
+    let norm = peak * inv255;
+    if (gateThreshold > 0) {
+      if (norm <= gateThreshold) return 0;
+      norm = (norm - gateThreshold) / (1 - gateThreshold);
+    }
+    if (exponent !== 1) norm = Math.pow(norm, exponent);
+    return norm * ampScale;
+  };
 
   ctx.beginPath();
-  // Top half left -> right (locked to true sample index => ZERO shimmer/flicker!)
+  // Top contour left -> right (smooth connected silhouette — ZERO rectangular bars!)
   let first = true;
   let lastI = iStart;
   for (let i = iStart; i <= iEnd; i += bucketStep) {
-    const frac = i / nMinus1;
-    const x = (frac - startFrac) * scaleX;
-    let halfH = arr[i] * ampScale;
-    if (halfH < 0.5) halfH = 0.5;
+    const x = (i / nMinus1 - startFrac) * scaleX;
+    let halfH = sampleAmp(i);
+    if (gateThreshold === 0 && halfH < 0.5) halfH = 0.5;
     if (first) {
       ctx.moveTo(x, midY - halfH);
       first = false;
@@ -64,57 +90,16 @@ function drawBandSilhouette(
     }
     lastI = i;
   }
-  // Bottom half right -> left
+  // Bottom contour right -> left
   for (let i = lastI; i >= iStart; i -= bucketStep) {
-    const frac = i / nMinus1;
-    const x = (frac - startFrac) * scaleX;
-    let halfH = arr[i] * ampScale;
-    if (halfH < 0.5) halfH = 0.5;
+    const x = (i / nMinus1 - startFrac) * scaleX;
+    let halfH = sampleAmp(i);
+    if (gateThreshold === 0 && halfH < 0.5) halfH = 0.5;
     ctx.lineTo(x, midY + halfH);
   }
   ctx.closePath();
   ctx.fillStyle = fillStyle;
   ctx.fill();
-}
-
-function drawHighTransients(
-  ctx: CanvasRenderingContext2D,
-  arr: Uint8Array,
-  startFrac: number,
-  windowFrac: number,
-  w: number,
-  h: number,
-  maxAmpFrac: number,
-  fillStyle: string
-) {
-  const n = arr.length;
-  if (n < 2) return;
-
-  const midY = h * 0.5;
-  const maxHalfH = h * maxAmpFrac;
-  const threshold = 0.34;
-  const nMinus1 = n - 1;
-  const iStart = Math.max(0, Math.floor(startFrac * nMinus1) - 1);
-  const iEnd = Math.min(nMinus1, Math.ceil((startFrac + windowFrac) * nMinus1) + 1);
-  const visibleCount = iEnd - iStart + 1;
-  if (visibleCount < 2) return;
-
-  const bucketStep = Math.max(1, Math.floor(visibleCount / Math.max(180, w * 0.6)));
-  const scaleX = w / windowFrac;
-  const barW = Math.max(1.2, (bucketStep / nMinus1) * scaleX * 0.92);
-
-  ctx.fillStyle = fillStyle;
-  for (let i = iStart; i <= iEnd; i += bucketStep) {
-    const raw = arr[i] * (1 / 255);
-    if (raw <= threshold) continue;
-
-    const norm = (raw - threshold) / (1 - threshold);
-    const halfH = Math.pow(norm, 1.35) * maxHalfH;
-    if (halfH < 0.8) continue;
-
-    const x = (i / nMinus1 - startFrac) * scaleX;
-    ctx.fillRect(x, midY - halfH, barW, halfH * 2);
-  }
 }
 
 export function WaveformView({
@@ -334,11 +319,11 @@ export function WaveformView({
             const lowArr = wave.low;
             const midArr = wave.mid.length > 1 ? wave.mid : wave.low;
             const highArr = wave.high;
-            // 1. Layered Bass -> Mid smooth body locked to true audio bucket coordinates (ZERO flicker!)
+            // 1. Layered Bass -> Mid -> High smooth silhouettes (power-of-2 bucket-locked => ZERO flicker!)
             drawBandSilhouette(ctx, lowArr, startFrac, windowFrac, w, h, 0.41, bassColor);
             drawBandSilhouette(ctx, midArr, startFrac, windowFrac, w, h, 0.33, midColor);
             if (highArr.length > 1) {
-              drawHighTransients(ctx, highArr, startFrac, windowFrac, w, h, 0.31, highColor);
+              drawBandSilhouette(ctx, highArr, startFrac, windowFrac, w, h, 0.29, highColor, 0.38, 1.45);
             }
 
             // Soft darkened veil over already-played side (left of playhead) so upcoming beats pop
