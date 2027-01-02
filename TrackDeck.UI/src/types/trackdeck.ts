@@ -77,6 +77,7 @@ export interface UpdateStatusEvent {
   downloadedBytes: number;
   progress: number;
   message: string;
+  releaseNotes: string;
   releaseUrl: string;
   timestamp: number;
 }

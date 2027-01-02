@@ -137,6 +137,7 @@ public sealed record UpdateStatusMessage(
     [property: JsonPropertyName("downloadedBytes")] long DownloadedBytes,
     [property: JsonPropertyName("progress")] int Progress,
     [property: JsonPropertyName("message")] string Message,
+    [property: JsonPropertyName("releaseNotes")] string ReleaseNotes,
     [property: JsonPropertyName("releaseUrl")] string ReleaseUrl,
     [property: JsonPropertyName("timestamp")] long Timestamp
 );

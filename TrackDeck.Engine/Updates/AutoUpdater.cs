@@ -23,6 +23,7 @@ public sealed class AutoUpdater : IDisposable
     private string _latestVersion = string.Empty;
     private string _assetName = string.Empty;
     private string _downloadUrl = string.Empty;
+    private string _releaseNotes = string.Empty;
     private string _releaseUrl = string.Empty;
     private long _assetSize;
     private bool _disposed;
@@ -73,6 +74,7 @@ public sealed class AutoUpdater : IDisposable
 
             var tagName = root.TryGetProperty("tag_name", out var tagEl) ? tagEl.GetString() ?? string.Empty : string.Empty;
             var htmlUrl = root.TryGetProperty("html_url", out var urlEl) ? urlEl.GetString() ?? string.Empty : string.Empty;
+            var rawBody = root.TryGetProperty("body", out var bodyEl) ? bodyEl.GetString() ?? string.Empty : string.Empty;
 
             var cleanLatest = tagName.Trim().TrimStart('v', 'V');
             if (!TryParseVersion(cleanLatest, out var latestVer) || !TryParseVersion(CurrentVersion, out var currentVer))
@@ -83,6 +85,7 @@ public sealed class AutoUpdater : IDisposable
             }
 
             _releaseUrl = htmlUrl;
+            _releaseNotes = rawBody;
 
             if (latestVer <= currentVer)
             {
@@ -245,6 +248,7 @@ public sealed class AutoUpdater : IDisposable
             downloaded,
             progress,
             message,
+            _releaseNotes,
             _releaseUrl,
             DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
     }
