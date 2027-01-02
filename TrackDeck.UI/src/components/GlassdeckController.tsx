@@ -1156,23 +1156,23 @@ export function GlassdeckController({
           const wMid = (wave.mid.length > idx ? wave.mid[idx] : wave.low[idx]) * (1 / 255);
           const wHigh = (wave.high.length > idx ? wave.high[idx] : 0) * (1 / 255);
 
-          // 1. Middle crisp WHITE ring (Low/Kick punch from exact real waveform)
-          if (kickGate > 0 && wLow > 0.36) {
-            const normK = (wLow - 0.36) / 0.64;
-            kickTarget = Math.min(1, Math.pow(normK, 1.85)) * Math.min(1, kickGate) * outputGain;
+          // 1. Middle crisp WHITE ring (Low/Kick punch from exact real waveform — punchy & sensitive!)
+          if (kickGate > 0 && wLow > 0.22) {
+            const normK = (wLow - 0.22) / 0.78;
+            kickTarget = Math.min(1, Math.pow(normK, 1.15) * 1.15) * Math.min(1, kickGate) * outputGain;
           }
 
-          // 2. Inner Sky/Rose ring (gated crisp High transients: hi-hats, claps, snares)
-          if (hatGate > 0 && wHigh > 0.34) {
-            const normH = (wHigh - 0.34) / 0.66;
-            hatTarget = Math.min(1, Math.pow(normH, 1.35)) * Math.min(1, hatGate) * outputGain;
+          // 2. Inner Sky/Rose ring (crisp High transients: hi-hats, claps, snares)
+          if (hatGate > 0 && wHigh > 0.18) {
+            const normH = (wHigh - 0.18) / 0.82;
+            hatTarget = Math.min(1, Math.pow(normH, 0.85) * 1.2) * Math.min(1, hatGate) * outputGain;
           }
 
           // 3. Outer Cyan/Violet bezel (Mid/Bass body)
           const melGate = Math.max(instGate, bassGate * 0.85);
-          if (melGate > 0 && wMid > 0.14) {
-            const normM = (wMid - 0.14) / 0.86;
-            melTarget = Math.min(1, Math.pow(normM, 1.15)) * Math.min(1, melGate) * outputGain * 0.88;
+          if (melGate > 0 && wMid > 0.08) {
+            const normM = (wMid - 0.08) / 0.92;
+            melTarget = Math.min(1, Math.pow(normM, 0.80) * 1.1) * Math.min(1, melGate) * outputGain;
           }
         } else {
           // Pure isolated VirtualDJ Stems 2.0 MIDI fallback

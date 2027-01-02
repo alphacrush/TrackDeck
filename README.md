@@ -59,7 +59,7 @@
 5. Press **`Ctrl+Shift+L`** (or **Double Right-Click**) to lock the trackpad and start DJing. Press **`Ctrl+Shift+H`** anytime to toggle the floating **HUD** overlay, and press **`Esc`** to immediately release the cursor lock.
 
 > **Windows SmartScreen Note:** Because TrackDeck is an indie unsigned release, Windows may show **"Windows protected your PC / Unknown publisher"** when running `TrackDeck-Setup.exe`. Click **More info → Run anyway**.  
-> **SHA-256 (`TrackDeck-Setup.exe` v1.1.0):** `64F1D2CCA7B93C4DE281D7499847760DCE4937C07C224FA19193F4C8B79CE242`
+> **SHA-256 (`TrackDeck-Setup.exe` v1.1.0):** `0958758639ECA9410C7721714B518F482416782E5A67CA3BAB03CF36D75AF1A1`
 
 ---
 
