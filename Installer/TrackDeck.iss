@@ -76,8 +76,9 @@ Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Com
 ; 4. Start loopMIDI automatically in tray so the "TrackDeck" port is immediately active
 Filename: "{pf32}\Tobias Erichsen\loopMIDI\loopMIDI.exe"; Flags: nowait runminimized skipifdoesntexist; Tasks: installloopmidi; Description: "Start loopMIDI (""TrackDeck"" port)"
 
-; 5. Launch TrackDeck after setup
+; 5. Launch TrackDeck after interactive setup AND auto-relaunch after silent auto-update
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait runasoriginaluser skipifnotsilent
 
 [Code]
 function NeedsWebView2(): Boolean;

@@ -67,6 +67,20 @@ export interface VdjInstallResultEvent {
   timestamp: number;
 }
 
+export interface UpdateStatusEvent {
+  type: 'updateStatus';
+  state: 'idle' | 'checking' | 'upToDate' | 'available' | 'downloading' | 'installing' | 'error';
+  currentVersion: string;
+  latestVersion: string;
+  assetName: string;
+  assetSize: number;
+  downloadedBytes: number;
+  progress: number;
+  message: string;
+  releaseUrl: string;
+  timestamp: number;
+}
+
 export interface DeckTrackInfo {
   title: string;
   artist: string;
@@ -188,7 +202,8 @@ export type IncomingEngineMessage =
   | PeerButtonEvent
   | PeerJogEvent
   | EngineLogEvent
-  | VdjInstallResultEvent;
+  | VdjInstallResultEvent
+  | UpdateStatusEvent;
 
 export type OutgoingEngineCommand =
   | { action: 'getStatus' }
@@ -200,6 +215,8 @@ export type OutgoingEngineCommand =
   | { action: 'setOpacity'; opacity: number }
   | { action: 'rescanMidi' }
   | { action: 'installVdjMapping' }
+  | { action: 'checkForUpdates' }
+  | { action: 'downloadAndInstallUpdate' }
   | { action: 'sendTestMidi' }
   | { action: 'sendNoteOn'; channel: number; note: number; velocity: number }
   | { action: 'sendNoteOff'; channel: number; note: number; velocity?: number }

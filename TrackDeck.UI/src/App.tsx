@@ -5,6 +5,7 @@ import { MidiDock } from './components/MidiDock';
 import { PhoneConnectModal } from './components/PhoneConnectModal';
 import { TopStatusBar, type SurfaceMode } from './components/TopStatusBar';
 import { TouchpadVisualizer } from './components/TouchpadVisualizer';
+import { UpdateBanner } from './components/UpdateBanner';
 import {
   ONBOARDING_STORAGE_KEY,
   WelcomeGuideModal,
@@ -163,6 +164,10 @@ export function App() {
     lastLog,
     toast,
     dismissToast,
+    updateStatus,
+    dismissUpdate,
+    checkForUpdates,
+    downloadAndInstallUpdate,
     toggleLock,
     setDoubleClickToggle,
     setHudOverlay,
@@ -403,6 +408,7 @@ export function App() {
           onChangeOpacity={setOpacity}
           onRescanMidi={rescanMidi}
           onInstallVdjMapping={installVdjMapping}
+          onCheckForUpdates={checkForUpdates}
           onSendTestMidi={sendTestMidi}
         />
 
@@ -454,6 +460,12 @@ export function App() {
         onToggleHudOverlay={() => setHudOverlay(!status.hudOverlay)}
         hudOverlay={status.hudOverlay}
         midiConnected={status.midiConnected}
+      />
+
+      <UpdateBanner
+        update={updateStatus}
+        onDownloadAndInstall={downloadAndInstallUpdate}
+        onDismiss={dismissUpdate}
       />
 
       {toast && (

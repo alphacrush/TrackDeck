@@ -9,6 +9,7 @@ import {
   Pin,
   PinOff,
   Plus,
+  RefreshCw,
   Scan,
   Send,
   Settings2,
@@ -48,6 +49,7 @@ interface TopStatusBarProps {
   onChangeOpacity: (opacity: number) => void;
   onRescanMidi: () => void;
   onInstallVdjMapping: () => void;
+  onCheckForUpdates: () => void;
   onSendTestMidi: () => void;
 }
 
@@ -74,6 +76,7 @@ export function TopStatusBar({
   onChangeOpacity,
   onRescanMidi,
   onInstallVdjMapping,
+  onCheckForUpdates,
   onSendTestMidi,
 }: TopStatusBarProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -511,22 +514,35 @@ export function TopStatusBar({
               </div>
 
               {/* Actions */}
-              <div className="mt-3 grid grid-cols-2 gap-1.5 border-t border-white/[0.08] pt-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onInstallVdjMapping();
-                    setSettingsOpen(false);
-                  }}
-                  className="flex items-center justify-center gap-1.5 rounded-xl border border-cyan-400/30 bg-cyan-500/15 py-1.5 text-[11px] font-medium text-cyan-200 transition hover:bg-cyan-500/25"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  Install VDJ
-                </button>
+              <div className="mt-3 space-y-1.5 border-t border-white/[0.08] pt-3">
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onInstallVdjMapping();
+                      setSettingsOpen(false);
+                    }}
+                    className="flex items-center justify-center gap-1.5 rounded-xl border border-cyan-400/30 bg-cyan-500/15 py-1.5 text-[11px] font-medium text-cyan-200 transition hover:bg-cyan-500/25"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Install VDJ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onCheckForUpdates();
+                      setSettingsOpen(false);
+                    }}
+                    className="flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.05] py-1.5 text-[11px] font-medium text-zinc-200 transition hover:bg-white/[0.1]"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Updates
+                  </button>
+                </div>
                 <button
                   type="button"
                   onClick={onSendTestMidi}
-                  className="flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] py-1.5 text-[11px] font-medium text-zinc-200 transition hover:bg-white/[0.09]"
+                  className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] py-1.5 text-[11px] font-medium text-zinc-200 transition hover:bg-white/[0.09]"
                 >
                   <Send className="h-3.5 w-3.5" />
                   Test MIDI

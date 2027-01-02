@@ -48,7 +48,7 @@
 5. Press **`Ctrl+Shift+L`** (or **Double Right-Click**) to lock the trackpad and start DJing. Press **`Esc`** anytime to immediately release the cursor lock.
 
 > **Windows SmartScreen Note:** Because TrackDeck is an indie unsigned release, Windows may show **"Windows protected your PC / Unknown publisher"** when running `TrackDeck-Setup.exe`. Click **More info → Run anyway**.  
-> **SHA-256 (`TrackDeck-Setup.exe` v1.0.0):** `04C366802D99CB50FB183947E4E946D1DD01EF60B2EFDF02238A034D81B5B893`
+> **SHA-256 (`TrackDeck-Setup.exe` v1.0.0):** `11F9EFFB10F543BA415B095289EBB56A0EF8227AA49F2AD3015BEF15804725AD`
 
 ---
 

@@ -127,6 +127,20 @@ public sealed record VdjInstallResultMessage(
     [property: JsonPropertyName("timestamp")] long Timestamp
 );
 
+public sealed record UpdateStatusMessage(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("state")] string State,
+    [property: JsonPropertyName("currentVersion")] string CurrentVersion,
+    [property: JsonPropertyName("latestVersion")] string LatestVersion,
+    [property: JsonPropertyName("assetName")] string AssetName,
+    [property: JsonPropertyName("assetSize")] long AssetSize,
+    [property: JsonPropertyName("downloadedBytes")] long DownloadedBytes,
+    [property: JsonPropertyName("progress")] int Progress,
+    [property: JsonPropertyName("message")] string Message,
+    [property: JsonPropertyName("releaseUrl")] string ReleaseUrl,
+    [property: JsonPropertyName("timestamp")] long Timestamp
+);
+
 public sealed class IncomingWebMessage
 {
     [JsonPropertyName("action")]

@@ -25,7 +25,7 @@ First public release of **TrackDeck** — turn your Windows Precision Touchpad a
 4. Click **Phone** in the top bar and scan the QR code to connect your phone over Wi-Fi *(allow `TrackDeck.Engine.exe` through Windows Defender Firewall on Private networks if prompted)*.
 
 > **Windows SmartScreen Note:** Because `TrackDeck-Setup.exe` is an indie unsigned installer, Windows may show **"Windows protected your PC / Unknown publisher"**. Click **More info → Run anyway**.  
-> **SHA-256 (`TrackDeck-Setup.exe`):** `04C366802D99CB50FB183947E4E946D1DD01EF60B2EFDF02238A034D81B5B893`
+> **SHA-256 (`TrackDeck-Setup.exe`):** `11F9EFFB10F543BA415B095289EBB56A0EF8227AA49F2AD3015BEF15804725AD`
 
 ---
 

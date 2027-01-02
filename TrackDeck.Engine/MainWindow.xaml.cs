@@ -10,6 +10,7 @@ using TrackDeck.Engine.Midi;
 using TrackDeck.Engine.Overlay;
 using TrackDeck.Engine.Remote;
 using TrackDeck.Engine.Touchpad;
+using TrackDeck.Engine.Updates;
 
 namespace TrackDeck.Engine;
 
@@ -24,6 +25,7 @@ public partial class MainWindow : Window
     private readonly MidiEngine _midi = new();
     private readonly TouchOverlayWindow _hudOverlay = new();
     private readonly VirtualDjTrackReader _trackReader = new();
+    private readonly AutoUpdater _updater = new();
     private readonly DispatcherTimer _statusTimer;
     private readonly DispatcherTimer _midiRescanTimer;
     private readonly DispatcherTimer _trackPollTimer;
@@ -324,6 +326,9 @@ public partial class MainWindow : Window
         };
         _trackPollTimer.Tick += (_, _) => _ = Task.Run(() => _trackReader.Poll());
 
+        _updater.StatusChanged += msg => Dispatcher.BeginInvoke(() => PostJson(msg));
+        _updater.RequestAppShutdown += () => Dispatcher.BeginInvoke(() => Application.Current.Shutdown());
+
         SourceInitialized += OnSourceInitialized;
         Loaded += OnLoaded;
         Closing += OnClosing;
@@ -378,6 +383,13 @@ public partial class MainWindow : Window
             core.NavigationCompleted += OnNavigationCompleted;
 
             _webViewReady = true;
+
+            // Silently check GitHub Releases for updates shortly after startup
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(4000).ConfigureAwait(false);
+                await _updater.CheckForUpdatesAsync(manual: false).ConfigureAwait(false);
+            });
 
 #if DEBUG
             core.Navigate(DevServerUrl);
@@ -627,6 +639,14 @@ public partial class MainWindow : Window
 
                 case "installVdjMapping":
                     if (!fromPhone) InstallVdjMapping();
+                    break;
+
+                case "checkForUpdates":
+                    if (!fromPhone) _ = Task.Run(() => _updater.CheckForUpdatesAsync(manual: true));
+                    break;
+
+                case "downloadAndInstallUpdate":
+                    if (!fromPhone) _ = Task.Run(() => _updater.DownloadAndInstallAsync());
                     break;
 
                 case "setTopmost":

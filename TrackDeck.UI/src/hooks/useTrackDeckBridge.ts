@@ -8,6 +8,7 @@ import type {
   MidiSentEvent,
   OutgoingEngineCommand,
   TouchContact,
+  UpdateStatusEvent,
   VdjInstallResultEvent,
 } from '../types/trackdeck';
 
@@ -91,6 +92,7 @@ export function useTrackDeckBridge() {
   const [lastMidiIn, setLastMidiIn] = useState<MidiInEvent | null>(null);
   const [lastLog, setLastLog] = useState<EngineLogEvent | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatusEvent | null>(null);
 
   const contactsRef = useRef<TouchContact[]>([]);
   const isLockedRef = useRef(false);
@@ -421,6 +423,10 @@ export function useTrackDeckBridge() {
           setToast({ ok: res.ok, message: res.message, id: Date.now() });
           break;
         }
+
+        case 'updateStatus':
+          setUpdateStatus(payload);
+          break;
       }
     };
 
@@ -561,6 +567,22 @@ export function useTrackDeckBridge() {
   }, [sendCommand]);
 
   const dismissToast = useCallback(() => setToast(null), []);
+  const dismissUpdate = useCallback(() => setUpdateStatus(null), []);
+
+  const checkForUpdates = useCallback(() => {
+    const sent = sendCommand({ action: 'checkForUpdates' });
+    if (!sent) {
+      setToast({
+        ok: false,
+        message: 'Update check is available inside the TrackDeck desktop app.',
+        id: Date.now(),
+      });
+    }
+  }, [sendCommand]);
+
+  const downloadAndInstallUpdate = useCallback(() => {
+    sendCommand({ action: 'downloadAndInstallUpdate' });
+  }, [sendCommand]);
 
   const sendTestMidi = useCallback(() => {
     const sent = sendCommand({ action: 'sendTestMidi' });
@@ -613,6 +635,10 @@ export function useTrackDeckBridge() {
     lastLog,
     toast,
     dismissToast,
+    updateStatus,
+    dismissUpdate,
+    checkForUpdates,
+    downloadAndInstallUpdate,
     toggleLock,
     setLock,
     setDoubleClickToggle,
