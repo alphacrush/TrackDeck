@@ -102,6 +102,8 @@ export function useTrackDeckBridge() {
 
   const contactsRef = useRef<TouchContact[]>([]);
   const isLockedRef = useRef(false);
+  const posCoarseRef = useRef<{ 1: number; 2: number }>({ 1: 0, 2: 0 });
+  const posFineRef = useRef<{ 1: number; 2: number }>({ 1: 0, 2: 0 });
   const feedbackRef = useRef<DeckFeedbackState>(createInitialFeedback());
   const touchListenersRef = useRef<Set<(contacts: TouchContact[]) => void>>(new Set());
   const wsRef = useRef<WebSocket | null>(null);
@@ -273,23 +275,106 @@ export function useTrackDeckBridge() {
                 fb.track[2] = null;
               }
               break;
-            case 118:
-              fb.position[1] = msg.data2 / 127;
+            case 118: {
+              const prevCoarse = posCoarseRef.current[1];
+              const coarse = msg.data2;
+              posCoarseRef.current[1] = coarse;
+              // End-of-song / reset to start: clear stale fine byte from end of track
+              if (coarse === 0 && prevCoarse > 10) {
+                posFineRef.current[1] = 0;
+                fb.position[1] = 0;
+                fb.lastPositionAt[1] = now;
+                break;
+              }
+              const fine = posFineRef.current[1];
+              const prev = fb.position[1];
+              const base = fine >= 64 ? coarse - 1 : coarse;
+              let best = Math.min(1, Math.max(0, (Math.max(0, base) + fine / 127) / 127));
+              if (prev > 0 && Math.abs(best - prev) < 0.025) {
+                for (const c of [base - 1, base + 1]) {
+                  if (c < 0 || c > 127) continue;
+                  const cand = Math.min(1, Math.max(0, (c + fine / 127) / 127));
+                  if (Math.abs(cand - prev) < Math.abs(best - prev)) best = cand;
+                }
+              }
+              fb.position[1] = best;
               fb.lastPositionAt[1] = now;
               break;
-            case 119:
-              fb.position[2] = msg.data2 / 127;
+            }
+            case 119: {
+              const prevCoarse = posCoarseRef.current[2];
+              const coarse = msg.data2;
+              posCoarseRef.current[2] = coarse;
+              if (coarse === 0 && prevCoarse > 10) {
+                posFineRef.current[2] = 0;
+                fb.position[2] = 0;
+                fb.lastPositionAt[2] = now;
+                break;
+              }
+              const fine = posFineRef.current[2];
+              const prev = fb.position[2];
+              const base = fine >= 64 ? coarse - 1 : coarse;
+              let best = Math.min(1, Math.max(0, (Math.max(0, base) + fine / 127) / 127));
+              if (prev > 0 && Math.abs(best - prev) < 0.025) {
+                for (const c of [base - 1, base + 1]) {
+                  if (c < 0 || c > 127) continue;
+                  const cand = Math.min(1, Math.max(0, (c + fine / 127) / 127));
+                  if (Math.abs(cand - prev) < Math.abs(best - prev)) best = cand;
+                }
+              }
+              fb.position[2] = best;
               fb.lastPositionAt[2] = now;
               break;
+            }
+            case 8: {
+              const fine = msg.data2;
+              posFineRef.current[1] = fine;
+              const coarse = posCoarseRef.current[1];
+              const prev = fb.position[1];
+              const base = fine >= 64 ? coarse - 1 : coarse;
+              let best = Math.min(1, Math.max(0, (Math.max(0, base) + fine / 127) / 127));
+              if (prev > 0 && Math.abs(best - prev) < 0.025) {
+                for (const c of [base - 1, base + 1]) {
+                  if (c < 0 || c > 127) continue;
+                  const cand = Math.min(1, Math.max(0, (c + fine / 127) / 127));
+                  if (Math.abs(cand - prev) < Math.abs(best - prev)) best = cand;
+                }
+              }
+              fb.position[1] = best;
+              fb.lastPositionAt[1] = now;
+              break;
+            }
+            case 9: {
+              const fine = msg.data2;
+              posFineRef.current[2] = fine;
+              const coarse = posCoarseRef.current[2];
+              const prev = fb.position[2];
+              const base = fine >= 64 ? coarse - 1 : coarse;
+              let best = Math.min(1, Math.max(0, (Math.max(0, base) + fine / 127) / 127));
+              if (prev > 0 && Math.abs(best - prev) < 0.025) {
+                for (const c of [base - 1, base + 1]) {
+                  if (c < 0 || c > 127) continue;
+                  const cand = Math.min(1, Math.max(0, (c + fine / 127) / 127));
+                  if (Math.abs(cand - prev) < Math.abs(best - prev)) best = cand;
+                }
+              }
+              fb.position[2] = best;
+              fb.lastPositionAt[2] = now;
+              break;
+            }
           }
         }
       }
 
-      // Skip React state updates for high-frequency rotation & isolated stem level ticks
+      // Skip React state updates for high-frequency rotation, position & isolated stem level ticks
       if (
         msg.messageType === 'cc' &&
-        (msg.data1 === 60 ||
+        (msg.data1 === 8 ||
+          msg.data1 === 9 ||
+          msg.data1 === 60 ||
           msg.data1 === 61 ||
+          msg.data1 === 118 ||
+          msg.data1 === 119 ||
           msg.data1 === 37 ||
           msg.data1 === 39 ||
           msg.data1 === 44 ||

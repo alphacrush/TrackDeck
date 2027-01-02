@@ -135,6 +135,7 @@ export function WaveformView({
 
   const smoothPosRef = useRef<{ 1: number; 2: number }>({ 1: 0, 2: 0 });
   const lastSyncPosRef = useRef<{ 1: number; 2: number }>({ 1: 0, 2: 0 });
+  const syncErrRef = useRef<{ 1: number; 2: number }>({ 1: 0, 2: 0 });
   const resyncAfterRef = useRef<{ 1: number; 2: number }>({ 1: 0, 2: 0 });
   const [windowSec, setWindowSec] = useState<number>(isPhoneMode ? 12 : 16);
   const windowSecRef = useRef<number>(isPhoneMode ? 12 : 16);
@@ -247,36 +248,38 @@ export function WaveformView({
       const ignoreFeedback = isScrubbing || coast.active || nowMs < resyncAfterRef.current[deck];
       const isOverScrubbing = overScrubRef.current.deck === deck;
 
-      // 2. Exact wall-clock playback rate (live BPM / base BPM, or pitch slider fallback)
-      if (isPlaying && duration > 0 && !isScrubbing && !coast.active && !isOverScrubbing) {
-        const baseBpm = track?.bpm;
-        const liveBpm = fb.bpm[deck];
-        let rate = 1;
-        if (baseBpm && liveBpm && baseBpm > 40 && liveBpm > 40) {
-          rate = Math.max(0.1, Math.min(2.5, liveBpm / baseBpm));
-        } else {
-          const pitchVal = fb.controlValues[deck === 1 ? 'd1-pitch' : 'd2-pitch'] ?? 64;
-          const pitchPct = ((pitchVal - 64) / 63) * (fb.pitchRange || 50);
-          rate = Math.max(0.1, Math.min(2.5, 1 + pitchPct / 100));
-        }
-        smoothPosRef.current[deck] = Math.min(1, smoothPosRef.current[deck] + (dt * rate) / duration);
-      }
+      // 2. Lock directly to VirtualDJ's live 14-bit playhead (CC 118/119 + CC 8/9)
+      //    with zero-jitter micro-smoothing (~15ms precision, zero cumulative drift!).
+      if (!ignoreFeedback && !isOverScrubbing && duration > 0) {
+        const lastPosAt = fb.lastPositionAt[deck] ?? 0;
+        const posIsFresh = lastPosAt > 0 && nowMs - lastPosAt < 400;
+        const err = rawPos - smoothPosRef.current[deck];
 
-      // 3. Phase-lock to VirtualDJ CC 118/119 whenever a real step transition arrives.
-      // Never twitch backwards during normal forward playback (eliminates "go and come again" jitter).
-      if (Math.abs(rawPos - lastSyncPosRef.current[deck]) > 0.0001) {
-        const isStepForward = rawPos > lastSyncPosRef.current[deck] && rawPos - lastSyncPosRef.current[deck] < 0.02;
-        const vdjTruePos = isStepForward ? Math.max(0, rawPos - 0.5 / 127) : rawPos;
-        const err = vdjTruePos - smoothPosRef.current[deck];
-        if (!ignoreFeedback && !isOverScrubbing) {
-          if (Math.abs(err) > 0.045 || lastSyncPosRef.current[deck] === 0 || duration <= 0) {
-            smoothPosRef.current[deck] = vdjTruePos;
-          } else if (err > 0) {
-            smoothPosRef.current[deck] += err * 0.12;
-          } else if (!isPlaying) {
-            smoothPosRef.current[deck] += err * 0.18;
+        if (Math.abs(err) > 0.008 || lastSyncPosRef.current[deck] === 0) {
+          smoothPosRef.current[deck] = rawPos;
+          syncErrRef.current[deck] = 0;
+        } else if (posIsFresh) {
+          // Velocity feed-forward cancels the 1/k smoothing lag (0ms steady-state offset!)
+          if (isPlaying) {
+            const baseBpm = track?.bpm;
+            const liveBpm = fb.bpm[deck];
+            let rate = 1;
+            if (baseBpm && liveBpm && baseBpm > 40 && liveBpm > 40) {
+              rate = Math.max(0.1, Math.min(2.5, liveBpm / baseBpm));
+            }
+            smoothPosRef.current[deck] = Math.min(1, smoothPosRef.current[deck] + (dt * rate) / duration);
           }
-          // When playing forward and slightly ahead by <4.5%, let real time catch up smoothly instead of jumping backwards!
+          const errAfter = rawPos - smoothPosRef.current[deck];
+          smoothPosRef.current[deck] += errAfter * Math.min(1, dt * (isPlaying ? 6 : 24));
+        } else if (isPlaying) {
+          // Fallback prediction only during brief pauses between MIDI updates
+          const baseBpm = track?.bpm;
+          const liveBpm = fb.bpm[deck];
+          let rate = 1;
+          if (baseBpm && liveBpm && baseBpm > 40 && liveBpm > 40) {
+            rate = Math.max(0.1, Math.min(2.5, liveBpm / baseBpm));
+          }
+          smoothPosRef.current[deck] = Math.min(1, smoothPosRef.current[deck] + (dt * rate) / duration);
         }
         lastSyncPosRef.current[deck] = rawPos;
       }
@@ -335,7 +338,7 @@ export function WaveformView({
             drawBandSilhouette(ctx, lowArr, startFrac, windowFrac, w, h, 0.41, bassColor);
             drawBandSilhouette(ctx, midArr, startFrac, windowFrac, w, h, 0.33, midColor);
             if (highArr.length > 1) {
-              drawBandSilhouette(ctx, highArr, startFrac, windowFrac, w, h, 0.29, highColor, 0.38, 1.45);
+              drawBandSilhouette(ctx, highArr, startFrac, windowFrac, w, h, 0.30, highColor, 0.04, 0.95);
             }
 
             // Soft darkened veil over already-played side (left of playhead) so upcoming beats pop

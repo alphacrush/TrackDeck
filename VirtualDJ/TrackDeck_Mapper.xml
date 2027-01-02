@@ -180,11 +180,13 @@
   <map value="FB_STEM_2_KICK"   action="deck 2 stem 'Kick'" />
   <map value="FB_STEM_2_BASS"   action="deck 2 stem 'Bass'" />
 
-  <!-- Live Song Position Feedback (CC 118-119: 0.0..1.0 => CC 0..127) -->
+  <!-- Live Song Position Feedback (14-bit dual-CC: coarse CC 118/119 + fine CC 8/9 => 16,384 exact steps!) -->
   <map value="FB_POS_1"         action="deck 1 get_position" />
   <map value="FB_POS_2"         action="deck 2 get_position" />
+  <map value="FB_POS_1_FINE"    action="deck 1 get_position &amp; param_multiply 127 &amp; param_mod 1" />
+  <map value="FB_POS_2_FINE"    action="deck 2 get_position &amp; param_multiply 127 &amp; param_mod 1" />
 
-  <!-- Live Per-Deck Metadata Sync (Deck 1 & Deck 2 exact title/artist/base BPM/filepath saved ONLY on track change) -->
-  <map value="ONINIT" action="repeat_start 'td_deck_sync' 400ms &amp; (var_equal '@$td_d1' `deck 1 get_title` ? nothing : set '@$td_d1' `deck 1 get_title` &amp; set '@$td_a1' `deck 1 get_artist` &amp; set '@$td_b1' `deck 1 get_bpm absolute` &amp; set '@$td_f1' `deck 1 get_loaded_song 'filepath'` &amp; set '@$td_dirty' 1) &amp; (var_equal '@$td_d2' `deck 2 get_title` ? nothing : set '@$td_d2' `deck 2 get_title` &amp; set '@$td_a2' `deck 2 get_artist` &amp; set '@$td_b2' `deck 2 get_bpm absolute` &amp; set '@$td_f2' `deck 2 get_loaded_song 'filepath'` &amp; set '@$td_dirty' 1) &amp; (var_equal '@$td_dirty' 1 ? set '@$td_dirty' 0 &amp; save_config : nothing)" />
+  <!-- Live Per-Deck Metadata Sync (Deck 1 & Deck 2 exact title/artist/base BPM/filename saved whenever loaded file changes) -->
+  <map value="ONINIT" action="repeat_start 'td_deck_sync' 400ms &amp; (var_equal '@$td_f1' `deck 1 get_loaded_song 'filename'` ? nothing : set '@$td_d1' `deck 1 get_title` &amp; set '@$td_a1' `deck 1 get_artist` &amp; set '@$td_b1' `deck 1 get_bpm absolute` &amp; set '@$td_f1' `deck 1 get_loaded_song 'filename'` &amp; set '@$td_dirty' 1) &amp; (var_equal '@$td_f2' `deck 2 get_loaded_song 'filename'` ? nothing : set '@$td_d2' `deck 2 get_title` &amp; set '@$td_a2' `deck 2 get_artist` &amp; set '@$td_b2' `deck 2 get_bpm absolute` &amp; set '@$td_f2' `deck 2 get_loaded_song 'filename'` &amp; set '@$td_dirty' 1) &amp; (var_equal '@$td_dirty' 1 ? set '@$td_dirty' 0 &amp; save_config : nothing)" />
 
 </mapper>

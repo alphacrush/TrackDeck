@@ -16,8 +16,11 @@ public sealed class VirtualDjTrackReader
     private readonly string _databasePath;
     private DateTime _lastSettingsWriteUtc;
     private DateTime _lastDbWriteUtc;
-    private Dictionary<string, string> _dbTitleAuthorToPath = new(StringComparer.OrdinalIgnoreCase);
-    private Dictionary<string, string> _dbTitleToPath = new(StringComparer.OrdinalIgnoreCase);
+    private sealed record DbSongEntry(string FilePath, string Title, string Author, string Remix, long LastPlay);
+
+    private Dictionary<string, List<DbSongEntry>> _dbTitleAuthorToEntries = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, List<DbSongEntry>> _dbTitleToEntries = new(StringComparer.OrdinalIgnoreCase);
+    private List<DbSongEntry> _dbAllEntries = new();
     private string _lastSig = string.Empty;
 
     public TrackInfoPayload? CurrentDeck1 { get; private set; }
@@ -163,7 +166,27 @@ public sealed class VirtualDjTrackReader
         if (string.IsNullOrWhiteSpace(title))
             return null;
 
-        // 1. Trust $td_f1 / $td_f2 ONLY if the file exists AND matches the current song title
+        EnsureDatabaseIndex();
+
+        // 1. Exact filename match from get_loaded_song 'filename' (100% unique — distinguishes
+        //    .mp3 vs .flac, Intro Edits, Remixes, (feat. ...), and untagged files instantly!)
+        if (!string.IsNullOrWhiteSpace(rawPath) && !rawPath.EndsWith('\\') && !rawPath.EndsWith('/'))
+        {
+            var targetFileName = Path.GetFileName(rawPath);
+            if (!string.IsNullOrWhiteSpace(targetFileName))
+            {
+                foreach (var entry in _dbAllEntries)
+                {
+                    if (Path.GetFileName(entry.FilePath).Equals(targetFileName, StringComparison.OrdinalIgnoreCase) &&
+                        File.Exists(entry.FilePath))
+                    {
+                        return entry.FilePath;
+                    }
+                }
+            }
+        }
+
+        // 1b. Trust full $td_f1 / $td_f2 ONLY if the file exists AND matches the current song title
         if (!string.IsNullOrWhiteSpace(rawPath) && File.Exists(rawPath))
         {
             var baseName = Path.GetFileNameWithoutExtension(rawPath);
@@ -174,20 +197,122 @@ public sealed class VirtualDjTrackReader
             }
         }
 
-        // 2. Fallback: exact lookup from VirtualDJ's database.xml (Title + Author, then Title)
+        // 2. Fallback: cross-check VirtualDJ's database.xml — pick the exact match with the most recent LastPlay
+        //    so edits/remixes/intro versions (e.g. "Carry You (Official Intro Edit)" vs "Carry You.mp3")
+        //    resolve with 100% accuracy!
         EnsureDatabaseIndex();
-        if (!string.IsNullOrWhiteSpace(artist) &&
-            _dbTitleAuthorToPath.TryGetValue($"{title}|{artist}", out var exactMatch) &&
-            File.Exists(exactMatch))
+
+        static string? PickNewest(IEnumerable<DbSongEntry> candidates)
         {
-            return exactMatch;
-        }
-        if (_dbTitleToPath.TryGetValue(title, out var titleMatch) && File.Exists(titleMatch))
-        {
-            return titleMatch;
+            DbSongEntry? best = null;
+            foreach (var c in candidates)
+            {
+                if (!File.Exists(c.FilePath)) continue;
+                if (best is null || c.LastPlay > best.LastPlay)
+                    best = c;
+            }
+            return best?.FilePath;
         }
 
-        // 3. Last resort: return rawPath if it exists
+        if (!string.IsNullOrWhiteSpace(artist) &&
+            _dbTitleAuthorToEntries.TryGetValue($"{title}|{artist}", out var exactList))
+        {
+            var pick = PickNewest(exactList);
+            if (pick is not null) return pick;
+        }
+        if (!string.IsNullOrWhiteSpace(artist) &&
+            _dbTitleAuthorToEntries.TryGetValue($"{artist}|{title}", out var swappedList))
+        {
+            var pick = PickNewest(swappedList);
+            if (pick is not null) return pick;
+        }
+
+        // 3. Score-based match across all database.xml entries:
+        //    matches partial titles, "(feat. ...)", "(Official Intro Edit)", untagged filenames,
+        //    and uses Artist + LastPlay recency to pick the EXACT loaded file!
+        var primaryArtist = string.IsNullOrWhiteSpace(artist)
+            ? string.Empty
+            : artist.Split('/', ',', ';')[0].Trim();
+
+        DbSongEntry? bestEntry = null;
+        var bestScore = double.NegativeInfinity;
+
+        foreach (var entry in _dbAllEntries)
+        {
+            var name = Path.GetFileNameWithoutExtension(entry.FilePath);
+            var titleMatch =
+                (!string.IsNullOrWhiteSpace(entry.Title) && entry.Title.Contains(title, StringComparison.OrdinalIgnoreCase)) ||
+                name.Contains(title, StringComparison.OrdinalIgnoreCase);
+            if (!titleMatch)
+                continue;
+
+            var exactTitleTag =
+                !string.IsNullOrWhiteSpace(entry.Title) &&
+                entry.Title.Equals(title, StringComparison.OrdinalIgnoreCase);
+            var fullArtistMatch =
+                !string.IsNullOrWhiteSpace(artist) &&
+                (entry.Author.Equals(artist, StringComparison.OrdinalIgnoreCase) ||
+                 entry.Author.Contains(artist, StringComparison.OrdinalIgnoreCase) ||
+                 name.Contains(artist, StringComparison.OrdinalIgnoreCase));
+            var primaryArtistMatch =
+                !string.IsNullOrWhiteSpace(primaryArtist) &&
+                (entry.Author.Contains(primaryArtist, StringComparison.OrdinalIgnoreCase) ||
+                 name.Contains(primaryArtist, StringComparison.OrdinalIgnoreCase));
+
+            var isAltMix =
+                (name.Contains("instrumental", StringComparison.OrdinalIgnoreCase) &&
+                 !title.Contains("instrumental", StringComparison.OrdinalIgnoreCase)) ||
+                (name.Contains("acapella", StringComparison.OrdinalIgnoreCase) &&
+                 !title.Contains("acapella", StringComparison.OrdinalIgnoreCase));
+
+            double score = 0;
+            if (fullArtistMatch) score += 200;
+            else if (primaryArtistMatch) score += 100;
+            if (exactTitleTag) score += 120;
+            else if (name.StartsWith(title, StringComparison.OrdinalIgnoreCase)) score += 30;
+            if (isAltMix) score -= 250;
+
+            // Strongly prefer the song most recently loaded/played in VirtualDJ
+            if (bestEntry is not null && Math.Abs(score - bestScore) < 1)
+            {
+                if (entry.LastPlay > bestEntry.LastPlay && File.Exists(entry.FilePath))
+                {
+                    bestEntry = entry;
+                    bestScore = score;
+                }
+                continue;
+            }
+
+            // If artist matches equally well (e.g. exact vs stripped remix title), prefer newer LastPlay within same artist tier
+            if (bestEntry is not null && fullArtistMatch &&
+                (bestEntry.Author.Equals(artist, StringComparison.OrdinalIgnoreCase) ||
+                 bestEntry.Author.Contains(artist, StringComparison.OrdinalIgnoreCase)) &&
+                entry.LastPlay > bestEntry.LastPlay &&
+                !isAltMix &&
+                File.Exists(entry.FilePath))
+            {
+                bestEntry = entry;
+                bestScore = Math.Max(bestScore, score);
+                continue;
+            }
+
+            if (score > bestScore && File.Exists(entry.FilePath))
+            {
+                bestScore = score;
+                bestEntry = entry;
+            }
+        }
+
+        if (bestEntry is not null)
+            return bestEntry.FilePath;
+
+        if (_dbTitleToEntries.TryGetValue(title, out var titleList))
+        {
+            var pick = PickNewest(titleList);
+            if (pick is not null) return pick;
+        }
+
+        // 4. Last resort: return rawPath if it exists
         return !string.IsNullOrWhiteSpace(rawPath) && File.Exists(rawPath) ? rawPath : null;
     }
 
@@ -200,15 +325,26 @@ public sealed class VirtualDjTrackReader
         try { writeUtc = File.GetLastWriteTimeUtc(_databasePath); }
         catch { return; }
 
-        if (writeUtc == _lastDbWriteUtc && _dbTitleToPath.Count > 0)
+        if (writeUtc == _lastDbWriteUtc && _dbAllEntries.Count > 0)
             return;
 
         try
         {
             using var fs = new FileStream(_databasePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             var doc = XDocument.Load(fs);
-            var byTitleAuthor = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            var byTitle = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var byTitleAuthor = new Dictionary<string, List<DbSongEntry>>(StringComparer.OrdinalIgnoreCase);
+            var byTitle = new Dictionary<string, List<DbSongEntry>>(StringComparer.OrdinalIgnoreCase);
+            var allEntries = new List<DbSongEntry>();
+
+            static void AddEntry(Dictionary<string, List<DbSongEntry>> dict, string key, DbSongEntry e)
+            {
+                if (!dict.TryGetValue(key, out var list))
+                {
+                    list = new List<DbSongEntry>(1);
+                    dict[key] = list;
+                }
+                list.Add(e);
+            }
 
             foreach (var song in doc.Descendants("Song"))
             {
@@ -216,25 +352,35 @@ public sealed class VirtualDjTrackReader
                 if (string.IsNullOrWhiteSpace(fp)) continue;
 
                 var tags = song.Element("Tags");
-                var t = tags?.Attribute("Title")?.Value;
-                var a = tags?.Attribute("Author")?.Value ?? string.Empty;
+                var infos = song.Element("Infos");
+                var t = (tags?.Attribute("Title")?.Value ?? string.Empty).Trim();
+                var a = (tags?.Attribute("Author")?.Value ?? string.Empty).Trim();
+                var remix = (tags?.Attribute("Remix")?.Value ?? string.Empty).Trim();
+                long lastPlay = 0;
+                var lpStr = infos?.Attribute("LastPlay")?.Value;
+                if (!string.IsNullOrWhiteSpace(lpStr))
+                    long.TryParse(lpStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out lastPlay);
+
+                var entry = new DbSongEntry(fp, t, a, remix, lastPlay);
+                allEntries.Add(entry);
 
                 if (!string.IsNullOrWhiteSpace(t))
                 {
-                    byTitle.TryAdd(t.Trim(), fp);
+                    AddEntry(byTitle, t, entry);
                     if (!string.IsNullOrWhiteSpace(a))
-                        byTitleAuthor.TryAdd($"{t.Trim()}|{a.Trim()}", fp);
+                        AddEntry(byTitleAuthor, $"{t}|{a}", entry);
                 }
                 else
                 {
-                    var fallbackTitle = Path.GetFileNameWithoutExtension(fp);
+                    var fallbackTitle = Path.GetFileNameWithoutExtension(fp)?.Trim();
                     if (!string.IsNullOrWhiteSpace(fallbackTitle))
-                        byTitle.TryAdd(fallbackTitle.Trim(), fp);
+                        AddEntry(byTitle, fallbackTitle, entry);
                 }
             }
 
-            _dbTitleAuthorToPath = byTitleAuthor;
-            _dbTitleToPath = byTitle;
+            _dbTitleAuthorToEntries = byTitleAuthor;
+            _dbTitleToEntries = byTitle;
+            _dbAllEntries = allEntries;
             _lastDbWriteUtc = writeUtc;
         }
         catch

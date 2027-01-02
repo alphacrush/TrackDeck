@@ -11,8 +11,10 @@ Major update introducing **Live 3-Band HD Waveforms** synced across **Laptop & P
 - **Direct Wave Scrub, Free Spin & Overview Seek** — Drag directly on either zoomed wave to scratch with smooth **Free Spin** inertia (paused or playing), or click/drag the full-track **overview bar** (`SEEK_1/2` on `CC 1/2`) to jump instantly in sync with VirtualDJ.
 - **Precision Touchpad Gestures** — **2-finger swipe Left/Right** switches between **Controller** and **Waveforms**; **1-finger top/bottom half** scrubs Deck 1 / Deck 2; **2-finger pinch/spread** zooms both waves smoothly (hidden deck pauses input to avoid accidental presses).
 - **Auto-Switching Waveforms HUD & `0%–100%` Opacity** — Floating click-through HUD switches automatically between **Controller** and **Waveforms** guides, shows instantly when **HUD** (`Ctrl+Shift+H`) is enabled, and adds a live **`HUD Opacity (0%–100%)`** slider inside Settings.
-- **Instant VirtualDJ Close Detection & Smooth Sync** — Clears Deck 1/2 info, BPM, waveforms, and LEDs within `300ms` when VirtualDJ closes, removes coarse-step backwards jitter, and corrects the `CC 118/119` half-step rounding offset.
-- **Exact Track File Resolution** — Fixed VirtualDJ 2026 stale filepath reporting via `get_loaded_song 'filepath'` and a `database.xml` title/artist cross-check so waveforms always match the exact loaded track.
+- **14-Bit Ultra-Smooth Song Position Sync (`16,384` steps)** — Upgraded VirtualDJ position feedback to dual-CC 14-bit (`CC 118/119` coarse + `CC 8/9` fine) with race-free rounding, zero-lag velocity feed-forward, micro-burst smoothing, and clean `0:00` end-of-song reset for rock-solid sync on any track length.
+- **Refined White Drum/Hi-Hat Transient Layer (`hd10k-rms-v5`)** — Cascaded 2-pole `3.2 kHz` high-pass filter with local baseline contrast and 98th-percentile scaling captures both soft verse ticks and hard drop hits clearly without losing quiet percussion.
+- **Waveform-Synced Audio-Reactive Jog Glow** — Jog-wheel rings pulse directly with the exact 3-band waveform playhead (Middle white = drum/hi-hat layer, Inner = kick/bass beat punch, Outer = mid/low body), while respecting volume, crossfader, stem mutes, and stem EQ knobs.
+- **Exact Filename Track Resolution & `.flac`/`.m4a` Support** — Switched VirtualDJ sync to trigger on `get_loaded_song 'filename'` with `database.xml` (`LastPlay` + Artist/Title) fallback and added `MediaFoundationReader` decoding for `.flac`, `.m4a`, `.aac`, and `.wma` files.
 - **Updated Quick Start Guide** — Added **Section 5: Live 3-Band HD Waveforms & Gestures** plus **`HUD Opacity`** and **`Ctrl+Shift+H`** instructions inside the built-in `?` guide.
 
 ## Install & Run
@@ -21,7 +23,7 @@ Major update introducing **Live 3-Band HD Waveforms** synced across **Laptop & P
 3. Press **`Ctrl+Shift+L`** to lock the trackpad, **`2-finger swipe left`** for **Waveforms**, **`Ctrl+Shift+H`** to toggle the **HUD**, and **`Esc`** anytime to unlock.
 
 > **Windows SmartScreen Note:** Because `TrackDeck-Setup.exe` is an indie unsigned installer, Windows may show **"Windows protected your PC / Unknown publisher"**. Click **More info → Run anyway**.  
-> **SHA-256 (`TrackDeck-Setup.exe`):** `0637E37250199151C9764B2A8A1A6B4C73A3A451841847CA136E7D8ECDE67367`
+> **SHA-256 (`TrackDeck-Setup.exe`):** `02A5027D9FA4078D031DE7311CE8A0A8FC3F43A2A58BC1940B8CDF46398BA9FD`
 
 ---
 

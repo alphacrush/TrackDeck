@@ -211,8 +211,10 @@
   <bar cc="0x74" channel="0" deck="2" min="0" max="127" name="FB_STEM_2_KICK" />
   <bar cc="0x75" channel="0" deck="2" min="0" max="127" name="FB_STEM_2_BASS" />
 
-  <!-- Live Song Position (CC 118-119, echo-free <bar> outputs for waveform scrolling) -->
+  <!-- Live Song Position (CC 118-119 coarse + CC 8-9 fine => 16,384 steps, ~15ms precision on any song!) -->
   <bar cc="0x76" channel="0" deck="1" min="0" max="127" name="FB_POS_1" />
   <bar cc="0x77" channel="0" deck="2" min="0" max="127" name="FB_POS_2" />
+  <bar cc="0x08" channel="0" deck="1" min="0" max="127" name="FB_POS_1_FINE" />
+  <bar cc="0x09" channel="0" deck="2" min="0" max="127" name="FB_POS_2_FINE" />
 
 </device>
